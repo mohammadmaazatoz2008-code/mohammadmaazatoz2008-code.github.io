@@ -1,0 +1,17 @@
+{
+ "id": "/",
+ "name": "Street Rush • Pacific Run",
+ "short_name": "Street Rush",
+ "description": "Explore two islands, drift through the city and race the kilometre strip in Street Rush.",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "theme_color": "#09111f",
+ "background_color": "#09111f",
+ "categories": ["games", "sports"],
+ "icons": [
+  {"src":"/rush-192.png","type":"image/png","sizes":"192x192","purpose":"any"},
+  {"src":"/rush-512.png","type":"image/png","sizes":"512x512","purpose":"any"},
+  {"src":"/rush-mask.png","type":"image/png","sizes":"512x512","purpose":"maskable"}
+ ]
+}
