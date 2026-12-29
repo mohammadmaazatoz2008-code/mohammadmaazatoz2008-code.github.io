@@ -45,7 +45,7 @@
    await check()
   }).catch(()=>report('Offline storage unavailable in this browser.'))
  }else report('Offline storage unavailable in this browser.');
- const online=()=>{el('onlineButton').disabled=navigator.onLine===false;el('onlineButton').textContent=navigator.onLine===false?'Online race · Offline':'Online race'};
+ const online=()=>{el('onlineButton').disabled=navigator.onLine===false;el('onlineButton').lastElementChild.textContent=navigator.onLine===false?'You are offline':'Friends, with a room code'};
  online();window.addEventListener('offline',online);window.addEventListener('online',online);
 
  // Low-end PCs: on the first start, read the graphics chip and pick lighter settings by itself.
@@ -136,7 +136,7 @@
     if(!lighter){setLite(true);return}
     const r=window.rush;if(!r)return;
     let q=2,u=1,ra=2;try{q=+(localStorage.rushVisual35??2);u=+(localStorage.rushUpscale??1);ra=+(localStorage.rushRays??2)}catch{}
-    r.quality(-q);r.upscaling(3-u);r.rays(-ra);
+    r.quality(-q);r.upscaling(3-u);r.rays(-ra);let fog=2;try{fog=+(localStorage.rushFog??2)}catch{}r.volumetricFog?.(-fog);
     slowRuns=0;asked=false;try{sessionStorage.rushSlowAsked='0'}catch{}
    };
    document.body.appendChild(box);
