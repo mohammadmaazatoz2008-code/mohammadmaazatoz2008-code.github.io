@@ -291,7 +291,8 @@ vec3 lightSurf(Surf s,vec3 p,vec3 v,float vis){
  vec3 R=reflect(v,s.n);
  float so=clamp(pow(nv+s.ao,exp2(-16.*a-1.))-1.+s.ao,0.,1.)*clamp(1.+2.2*R.y,.08,1.);
  float F=envF(s.f0,s.r,nv);
- return dif+envRad(R,s.r)*F*so+sunE.rgb*(vis*g*(s.f0+(1.-s.f0)*pow(1.-lh,5.))*(misc.y>.5?.35:1.))+s.e;
+ float veg=1.-.93*min(1.,s.thru*4.);
+ return dif+envRad(R,s.r)*F*so*mix(1.,veg,.6)+sunE.rgb*(vis*veg*g*(s.f0+(1.-s.f0)*pow(1.-lh,5.))*(misc.y>.5?.35:1.))+s.e;
 }
 float line(float x,float w,float a){return 1.-smoothstep(w-a,w+a,abs(x));}
 // exact share of a pixel covered by the frame of a repeating cell
@@ -458,15 +459,16 @@ void ground(float k,vec3 r,float D,vec3 n){
  vec2 g=L.xz;float ex=min(min(abs(g.x),abs(g.x-4480.)),abs(g.x-8960.)),edge=length(max(vec2(ex,abs(g.y))-vec2(1680.,1220.),vec2(0.)));
  if(k==17.&&edge>262.)discard;
  vec3 gn=normalize(cross(Px,Py));if(gn.y<0.)gn=-gn;
- vec4 z=textureLod(landMap,(g-vec2(-2100.,-1600.))/vec2(8700.,3200.),0.);
+ vec4 z=textureLod(landMap,(g-vec2(-2100.,-1600.))/vec2(13000.,3200.),0.);
  float big=noise(g*.021)*.6+noise(g*.09)*.4,mid=noise(g*.55)*.6+noise(g*1.9)*.4;
  float natural=1.-smoothstep(-30.,30.,g.x+20.*(big-.5));
- float up=gn.y,rocky=smoothstep(.10,.30,1.-up+.14*(mid-.5));
+ float up=n.y,rocky=smoothstep(.10,.30,1.-up+.14*(mid-.5));
  float pave=smoothstep(.35,.65,z.r+.22*(mid-.5)),lawnK=smoothstep(.3,.7,z.g+.25*(mid-.5)),shade=1.-.55*z.b;
+ float mead=(1.-smoothstep(.78,.92,z.g))*lawnK*(1.-pave)*(1.-natural),wild=max(natural,mead);
  Tx a;float thru=0.,city=1.-natural,hard=city*(1.-lawnK*(1.-pave)),sandK=smoothstep(222.,250.,edge+10.*(mid-.5)+8.*(big-.5));
  if(hard<.98&&sandK<.98){
  // open ground: meadow, dry grass and soil
- float dry=smoothstep(.42,.66,big+.25*(mid-.5))*mix(.25,.95,natural);Tx m2;a=txWide(17.,g,1./2.3);a.a*=mix(vec3(1.25,1.02,1.1),vec3(.8,.78,.9),big);
+ float dry=smoothstep(.42,.66,big+.25*(mid-.5))*mix(.18,.95,wild);Tx m2;a=txWide(17.,g,1./2.3);a.a*=mix(vec3(1.25,1.02,1.1),vec3(.8,.78,.9),big)*mix(mowed(g),1.,wild);
  if(dry>.02){m2=txWide(18.,g,1./3.4);m2.a*=vec3(.62,.60,.5);a=txMix(a,m2,dry);}thru=.25;
  if(natural>.01){float so=natural*smoothstep(.62,.78,noise(g*.043+17.)*.7+.3*mid);if(so>.01)a=txMix(a,tx(31.,g,1./3.1),so);
   if(rocky>.01){Tx q=txG(22.,vec2(g.x+g.y,P.y*1.2+g.x*.3)/5.,vec2(Lx.x+Lx.z,Px.y*1.2+Lx.x*.3)/5.,vec2(Ly.x+Ly.z,Py.y*1.2+Ly.x*.3)/5.);a=txMix(a,q,rocky*natural);thru*=1.-rocky;}}
@@ -481,7 +483,7 @@ void ground(float k,vec3 r,float D,vec3 n){
  // beach
  if(sandK>.01){Tx q=txWide(13.,g,1./2.7);q.a*=1.15;float wet=smoothstep(262.,268.,edge+2.*sin(jit.w*.35+g.x*.05));q.a*=mix(1.,.5,wet);q.r=mix(q.r,.22,wet);if(sandK<.98)a=txMix(a,q,sandK);else a=q;thru*=1.-sandK;}
  a.a*=mix(1.,mix(.72,1.,smoothstep(8.,60.,D)),clamp(thru*4.,0.,1.));
- vec3 nb=k==18.?n:mix(n,gn,.8);float fade=1.-smoothstep(14.,70.,D);
+ vec3 nb=n;float fade=1.-smoothstep(14.,70.,D);
  vec3 nn=bump(normalize(nb),a.n,.9*fade);
  float wet=misc.x*.8*(1.-thru*2.);a.a*=mix(1.,.62,wet);a.r=mix(a.r,.25,wet*.8);
  a.a*=.36+.64*smoothstep(.6,2.2,length(P.xz));
@@ -493,6 +495,9 @@ void desert(vec3 r,float D,vec3 n){
  vec2 g=L.xz;float big=noise(g*.017)*.6+noise(g*.07)*.4,mid=noise(g*.5)*.6+noise(g*1.8)*.4,isle=step(.5,M.r),town=(1.-isle)*(1.-smoothstep(372.,436.,g.y+26.*(big-.5)));
  Tx a=txWide(12.,g,1./4.2);a.a=mix(vec3(.385,.245,.132),vec3(.485,.350,.212),clamp(big*1.3-.2+.30*(mid-.5)+isle*.7,0.,1.))*mix(1.,dot(a.a,vec3(.3,.6,.1))/.504,.85)*(.92+.16*mid);
  if(town>.01){Tx p;float q=noise(floor(g/80.)*.71+2.);if(q>.5)p=tx(5.,g,1./2.9);else p=tx(4.,g,1./2.7);p.a=mix(vec3(dot(p.a,vec3(.34))),p.a,.3)*mix(2.,1.75,step(.5,q))*vec3(1.05,1.,.9);p=txMix(p,a,.55*smoothstep(.55,.8,mid*.6+big*.4));a=txMix(a,p,town);}
+ float lawnK=0.,dark=0.;
+ if(town>.01){vec4 z=textureLod(landMap,(g-vec2(-2100.,-1600.))/vec2(13000.,3200.),0.);dark=z.b*town;lawnK=town*smoothstep(.3,.7,z.g+.25*(mid-.5))*(1.-smoothstep(.35,.65,z.r+.22*(mid-.5)));
+  if(lawnK>.01){float mead=1.-smoothstep(.78,.92,z.g);Tx q=txWide(17.,g,1./2.3);q.a*=mix(vec3(1.25,1.02,1.1),vec3(.8,.78,.9),big)*mix(mowed(g),1.,mead);if(mead>.01){Tx m2=txWide(18.,g,1./3.4);m2.a*=vec3(.62,.60,.5);q=txMix(q,m2,.55*mead*smoothstep(.4,.7,big));}a=txMix(a,q,lawnK);a.a*=mix(1.,mix(.72,1.,smoothstep(8.,60.,D)),lawnK);}}
  float edge=length(max(vec2(abs(g.x-8960.),abs(g.y))-vec2(1680.,1220.),vec2(0.))),wet=isle*smoothstep(-.35,-.9,P.y-regionA.x)+(1.-isle)*smoothstep(260.,268.,edge);a.a*=mix(1.,.55,wet);a.r=mix(a.r,.3,wet);
  // ripples follow the wind and fade with distance
  float nz=noise(g*.21),nz2=noise(g*.83),w=g.x*.94+g.y*.34+1.9*nz+.42*nz2,f=(1.-town)*(1.-smoothstep(10.,48.,D)),f2=(1.-town)*(1.-isle)*(1.-smoothstep(60.,230.,D)),x1=w*13.,x2=w*1.75+3.*noise(g*.06);
@@ -500,7 +505,7 @@ void desert(vec3 r,float D,vec3 n){
  vec2 q0=g*.031,q1=g*.11;float b0=noise(q0),b1=noise(q1);vec2 dune=(vec2(noise(q0+vec2(.2,0.)),noise(q0+vec2(0.,.2)))-b0)*1.5+(vec2(noise(q1+vec2(.2,0.)),noise(q1+vec2(0.,.2)))-b1)*.55;
  nn=normalize(nn-vec3(.94,0.,.34)*(rp*.15*f+rq*.085*f2)-vec3(dune.x,0.,dune.y)*(1.-town)*(1.-isle)*.8);a.a*=1.+.06*cr;
  float grain=step(.985,noise(g*41.))*(1.-smoothstep(3.,14.,D));
- S=Surf(a.a,nn,sunE.rgb*grain*.06,clamp(a.r,.2,1.),.03,mix(.8,1.,a.h),0.);SN=n;G=packG(nn,S.r,0.);
+ S=Surf(a.a,nn,sunE.rgb*grain*.06*(1.-lawnK),clamp(a.r,.2,1.),.03,mix(.8,1.,a.h)*(1.-.55*dark),.25*lawnK);SN=n;G=packG(nn,S.r,0.);
 }
 // jungle: leaf litter, moss, wet earth, rock faces and a pale beach
 void jungleFloor(vec3 r,float D,vec3 n){
@@ -4642,7 +4647,7 @@ uniform vec4 natK;
 out vec3 P,N,L;flat out vec4 M;
 void main(){
  vec3 q,n;vec3 at=iA.xyz+offset;
- if(natK.y>.5){
+ bool pic=mod(natK.y,2.)>.5;if(pic){
   vec2 f=passData.x==1.?normalize(vec2(-sun.z,sun.x)):normalize(vec2(-(eye.z-at.z),eye.x-at.x)+vec2(1e-4,0.));
   q=vec3(f.x*p.x*natK.z,p.y*natK.w,f.y*p.x*natK.z);vec2 b=vec2(f.y,-f.x);
   n=normalize(vec3(f.x*p.x*.8,.25+p.y*.55,f.y*p.x*.8)+vec3(b.x,0.,b.y)*.55);L=vec3(iB.w>.5?1.-t.x:t.x,t.y,natK.x);M=vec4(iB.z,.75,1.,2.);
@@ -4650,8 +4655,8 @@ void main(){
   q=p*natK.x;n=vec3(o,1.-abs(o.x)-abs(o.y));if(n.z<0.)n.xy=(1.-abs(n.yx))*vec2(n.x>=0.?1.:-1.,n.y>=0.?1.:-1.);n=normalize(n);
   mat2 r=mat2(iB.x,iB.y,-iB.y,iB.x);q.xz=r*q.xz;n.xz=r*n.xz;L=vec3(t*(32767./2047.),x.x);M=vec4(iB.z,x.z/255.,natK.w,x.w);
  }
- q*=iA.w;float s=natK.y>.5?p.y*.35:x.y/255.;
- if(natK.w<1.5||natK.y>.5){float w=jit.w,h=iA.x*.13+iA.z*.17;q.x+=s*(.10*sin(w*1.1+h)+.035*sin(w*3.7+h*3.+q.y*2.))*min(iA.w*1.4,1.6);q.z+=s*.07*sin(w*1.4+h*1.7+q.x);}
+ q*=iA.w;float s=pic?p.y*.35:x.y/255.;
+ if(natK.w<1.5||pic){float w=jit.w,h=iA.x*.13+iA.z*.17;q.x+=s*(.10*sin(w*1.1+h)+.035*sin(w*3.7+h*3.+q.y*2.))*min(iA.w*1.4,1.6);q.z+=s*.07*sin(w*1.4+h*1.7+q.x);}
  q+=at;P=q;N=n;
  if(passData.x==1.){gl_Position=sunClip(q);return;}
  vec3 v=q-eye;float z=dot(v,fwd);
@@ -4661,6 +4666,11 @@ const natFS=compact?'':sharedPC+`
 in vec3 P,N,L;flat in vec4 M;`+lightLib+matLib+`
 layout(location=0) out vec4 outColor;layout(location=1) out vec4 outG;layout(location=2) out vec4 outV;
 uniform highp sampler2DArray natA,natM;uniform vec4 natK;
+float leafVis(vec3 p,vec3 n){
+ if(sunE.r+sunE.g<=.0001)return 0.;vec3 u=sunCoord(p+n*.028)*.5+.5;vec2 pad=abs(u.xy-.5);float o=passData.y<2.?1.:smoothstep(.43,.492,max(pad.x,pad.y)),v=1.;
+ if(o<1.){float a=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))+jit.z*.618);vec2 R=vec2(cos(a),sin(a))*1.5/passData.y;u.z-=.00005;v=.5*(textureLod(solarDepth,u+vec3(R,0.),0.)+textureLod(solarDepth,u-vec3(R,0.),0.));}
+ if(o>0.)v=mix(v,farVis(p,n),o);return v*cloudShade(p);
+}
 vec3 leafLight(vec3 a,vec3 n,vec3 p,vec3 v,float ao,float vis,float leaf){
  float nl=dot(n,sun),deep=.22+.78*ao;vec3 S=sunE.rgb*vis;
  vec3 c=a*(shIrr(normalize(n+vec3(0.,.25,0.)))*(.20+.80*ao)+S*max(0.,mix(nl,(nl+.30)/1.30,leaf))*deep+lampLight(p,n)*mix(1.,ao,.5)+headLight(p,n)+jetLight(p,n));
@@ -4669,26 +4679,32 @@ vec3 leafLight(vec3 a,vec3 n,vec3 p,vec3 v,float ao,float vis,float leaf){
  return c;
 }
 void main(){
- vec2 a=dFdx(L.xy),b=dFdy(L.xy);float lod=max(0.,.5*log2(max(dot(a,a),dot(b,b))*262144.+1e-9));
- float cut=textureGrad(natM,L,a,b).r*(1.+lod*.17);
+ vec2 a=dFdx(L.xy)*.66,b=dFdy(L.xy)*.66;float lod=max(0.,.5*log2(max(dot(a,a),dot(b,b))*262144.+1e-9));
+ bool lit=natK.y>7.5;float cut=lit?1.:textureGrad(natM,L,a,b).r*(1.+lod*.17);
  vec3 r=normalize(P-eye),n=normalize(N);float D=length(P-eye);bool rock=M.z>1.5;
- if(passData.x==0.&&!rock){
+ if(passData.x==0.&&!rock&&!lit){
   // leaf edges use a fine moving pattern that the temporal pass turns into soft edges; cards seen from the side fade away
   float h=fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.06711,.00584)))+jit.z*.618);
   if(cut<mix(.45,.10+.70*h,.22+.68*smoothstep(.4,3.,lod)))discard;
   if(D<5.5&&h>(D-2.2)/3.3)discard;
   if(M.w==1.){float e=abs(dot(normalize(cross(dFdx(P),dFdy(P))),r));if(e<.06+.26*h)discard;}
  }else if(cut<.45)discard;
- if(passData.x==1.){outColor=vec4(1.);return;}
+ if(passData.x==1.||natK.y>3.5&&!lit){outColor=vec4(1.);return;}
  vec3 c=toLin(textureGrad(natA,L,a,b).rgb);
  float g=dot(c,vec3(.3,.6,.1));
  if(rock){grads();Tx d=txTri(natK.z,P-offset,n,1./2.2);c*=mix(vec3(1.),d.a/max(dot(d.a,vec3(.33)),.02)*.55+.45,.5)*(1.+.8*(d.h-.5))*(.8+.4*M.x);float wz=P.z-offset.z,wx=P.x-offset.x;if(wz>1700.&&wx<6500.){float m=smoothstep(.25,.75,n.y+.5*(noise((P-offset).xz*.9)-.5));c=mix(c*vec3(.72,.78,.74),vec3(.075,.115,.03)*(.6+.8*d.h),m*.85);}n=bump(n,d.n,1.1);}
  else{
-  // greens are lifted a little and every plant gets its own shade
-  if(M.x>=1.9){float leaf=smoothstep(.0,.02,c.g-max(c.r*.98,c.b*1.2));c=mix(c,mix(vec3(.62,.24,.33),vec3(1.0,.72,.80),clamp(g*7.,0.,1.))*(.62+.5*fract(M.x)),leaf);}else c=mix(vec3(g),c,1.12)*mix(vec3(1.26,1.17,.92),vec3(1.06,1.16,1.04),M.x)*1.16;
+  // every plant gets its own shade; crowns are uneven, bark is grey brown, flowers sit in bunches
+  vec3 w=P-offset;vec3 s1=sin(w*vec3(2.3,1.9,2.1)+w.yzx*vec3(1.1,-1.3,.9)),s2=sin(w.zxy*vec3(3.1,2.6,2.9)+s1*1.9);float v1=.5+.5*s2.x,v2=.5+.32*s1.z+.18*s2.y,lf=smoothstep(-.12,.02,(c.g-max(c.r*.97,c.b*1.1))/max(g,.004)),q=fract(M.x);
+  n=normalize(n+lf*s2*.40);
+  float lush=step(1700.,w.z)*step(2400.,w.x);vec3 green=mix(vec3(g),c,.88+.10*lush)*mix(mix(vec3(1.15,1.10,.82),vec3(1.05,1.08,.92),q),mix(vec3(1.04,1.16,.78),vec3(.80,1.10,.86),q),lush)*mix(.74,1.30,v1*.6+v2*.4)*1.10;green=mix(green,g*vec3(1.55,1.16,.30),.30*smoothstep(.62,.9,v2)*q*(1.-.6*lush));
+  vec3 bark=mix(vec3(g),c,.62)*vec3(1.02,.97,.90)*.88;
+  if(M.x>=3.9){vec3 f=q<.62?vec3(.60,.035,.25):q<.78?vec3(.78,.16,.03):q<.9?vec3(.80,.74,.66):vec3(.74,.10,.16);float k=lf*smoothstep(.36,.52,noise(w.xz*6.1+vec2(w.y*5.3,-w.y*4.7))*.65+v1*.35);green=mix(green,f*(.45+4.5*g),k);}
+  else if(M.x>=1.9)green=mix(vec3(.62,.24,.33),vec3(1.0,.72,.80),clamp(g*7.,0.,1.))*(.62+.5*q);
+  c=mix(bark,green,lf);
   if(dot(n,r)>.25)n=normalize(n-r*(dot(n,r)*1.6));
  }
- float vis=sunVisibility(P,n);c=max(c,vec3(0.));
+ float vis=rock?sunVisibility(P,n):leafVis(P,n);c=max(c,vec3(0.));
  c=aerial(rock?lightSurf(Surf(c,n,vec3(0.),.82,.03,M.y,0.),P,r,vis):leafLight(c,n,P,r,M.y,vis,smoothstep(.004,.03,c.g-max(c.r*.92,c.b))),P);
  outColor=vec4(min(max(c,vec3(0.)),vec3(60.)),1.);outG=packG(n,.95,0.);outV=passData.x==2.?vec4(0.):motionOf(P);
 }`;
@@ -4709,13 +4725,13 @@ void main(){
  vec3 n=normalize(N);float soil=1.,cov=0.,h=.3,ty=.33;vec3 c=vec3(.1);
  if(k==17.||k==18.){
   float ex=min(min(abs(g.x),abs(g.x-4480.)),abs(g.x-8960.)),edge=length(max(vec2(ex,abs(g.y))-vec2(1680.,1220.),vec2(0.)));if(k==17.&&edge>262.)discard;
-  vec4 z=textureLod(landMap,(g-vec2(-2100.,-1600.))/vec2(8700.,3200.),0.);
+  vec4 z=textureLod(landMap,(g-vec2(-2100.,-1600.))/vec2(13000.,3200.),0.);
   float big=noise(g*.021)*.6+noise(g*.09)*.4,mid=noise(g*.55)*.6+noise(g*1.9)*.4,natural=1.-smoothstep(-30.,30.,g.x+20.*(big-.5)),rocky=smoothstep(.10,.30,1.-abs(n.y)+.14*(mid-.5));
-  float pave=smoothstep(.35,.65,z.r+.22*(mid-.5)),lawnK=smoothstep(.3,.7,z.g+.25*(mid-.5)),city=1.-natural,hard=city*(1.-lawnK*(1.-pave)),sandK=smoothstep(222.,250.,edge+10.*(mid-.5)+8.*(big-.5));
-  float dry=smoothstep(.42,.66,big+.25*(mid-.5))*mix(.25,.95,natural),so=natural*smoothstep(.62,.78,noise(g*.043+17.)*.7+.3*mid);
+  float pave=smoothstep(.35,.65,z.r+.22*(mid-.5)),lawnK=smoothstep(.3,.7,z.g+.25*(mid-.5)),city=1.-natural,hard=city*(1.-lawnK*(1.-pave)),sandK=smoothstep(222.,250.,edge+10.*(mid-.5)+8.*(big-.5)),wild=max(natural,(1.-smoothstep(.78,.92,z.g))*lawnK*(1.-pave));
+  float dry=smoothstep(.42,.66,big+.25*(mid-.5))*mix(.18,.95,wild),so=natural*smoothstep(.62,.78,noise(g*.043+17.)*.7+.3*mid);
   cov=(1.-hard)*(1.-sandK)*(1.-.75*so)*(1.-rocky*natural);
-  c=mix(mean(17.)*mix(vec3(1.25,1.02,1.1),vec3(.8,.78,.9),big),mean(18.)*vec3(.62,.60,.5),dry);
-  h=mix(.085,mix(.26,.46,smoothstep(.25,.75,noise(g*.031+5.)))*mix(1.,1.15,dry),natural);ty=mix(.04,mix(.30,.62,dry),natural);
+  c=mix(mean(17.)*mix(vec3(1.25,1.02,1.1),vec3(.8,.78,.9),big),mean(18.)*vec3(.62,.60,.5),dry)*mix(mix(.9,1.06,smoothstep(-.2,.2,sin(dot(g,vec2(.35,.94))*.9))),1.,wild);
+  h=mix(.085,mix(.26,.46,smoothstep(.25,.75,noise(g*.031+5.)))*mix(1.,1.15,dry),wild);ty=mix(.04,mix(.30,.62,dry),wild);
  }else if(k==40.){float r=noise(g*.05)*.6+noise(g*.21)*.4;cov=1.;h=g.x>7300.&&g.y>2300.?mix(.07,.20,smoothstep(.45,.75,r)):.07;ty=.04;c=mean(17.)*(g.x>7300.&&g.y>1640.?mix(.80,1.14,smoothstep(-.12,.12,sin(dot(g,vec2(.83,.56))*.50))):mix(.9,1.06,smoothstep(-.2,.2,sin(dot(g,vec2(.35,.94))*.9))));}
  else if(k==74.){
   float big=noise(g*.021)*.6+noise(g*.083)*.4,mid=noise(g*.47)*.6+noise(g*1.7)*.4,y=P.y-regionA.x,gr=smoothstep(.5,.68,noise(g*.033+9.)*.7+mid*.3),st=1.-smoothstep(.70,.86,n.y+.10*(mid-.5));
@@ -4729,6 +4745,8 @@ void main(){
   cov=mix(.30,.95,max(gr,fo))*(1.-st)*(1.-sa)*(1.-rd)*(1.-ts)*(1.-cl);c=mix(mix(mean(21.)*vec3(1.05,1.05,.9),mean(18.)*vec3(.80,.74,.60),gr),mean(17.)*vec3(1.35,1.02,.95),fo);h=mix(.42,.30,fo)*mix(.7,1.3,noise(g*.12));ty=mix(.72,.34,fo);
  }else if(k==70.){
   float isle=step(.5,M.r),big=noise(g*.017)*.6+noise(g*.07)*.4,town=(1.-isle)*(1.-smoothstep(372.,436.,g.y+26.*(big-.5)));cov=(1.-town)*(1.-isle)*.09*smoothstep(.60,.78,noise(g*.045+11.))*step(.2,P.y-regionA.x);c=vec3(.30,.24,.13);h=.46;ty=.74;
+  if(town>.01){vec4 z=textureLod(landMap,(g-vec2(-2100.,-1600.))/vec2(13000.,3200.),0.);float mid=noise(g*.5)*.6+noise(g*1.8)*.4,lawnK=town*smoothstep(.3,.7,z.g+.25*(mid-.5))*(1.-smoothstep(.35,.65,z.r+.22*(mid-.5))),mead=1.-smoothstep(.78,.92,z.g);
+   cov=mix(cov,1.,lawnK);c=mix(c,mean(17.)*mix(vec3(1.25,1.02,1.1),vec3(.8,.78,.9),big)*mix(mix(.9,1.06,smoothstep(-.2,.2,sin(dot(g,vec2(.35,.94))*.9))),1.,mead),lawnK);h=mix(h,mix(.085,.34,mead),lawnK);ty=mix(ty,mix(.04,.36,mead),lawnK);}
  }else soil=0.;
  oA=vec4((P.y-pA.y)*soil,cov*soil,h*soil,soil);oB=vec4(sqrt(clamp(c,0.,1.)),ty);
 }`,'field');
@@ -4747,10 +4765,10 @@ void main(){
  vec2 at=tile.xy+fract(vec2(.7548776662,.5698402910)*fi+.5+tile.zw)*${CELL}.,hk=vec2(fi*1.37+tile.z*911.,tile.w*773.+fi*.71);
  float d=length(at-eye.xz),k=dense(d);vec2 uv=(at-pA.xy)*pA.z+.5;vec4 A=textureLod(grA,uv,0.);if(A.a<.55)return;A.rgb/=A.a;
  float want=A.g*k,rank=(fi+.5)/pB.y,grow=clamp((want-rank)/(.22*want+1e-4),0.,1.)*smoothstep(.55,.92,A.a);if(grow<=.01)return;
- vec4 B=textureLod(grB,uv,0.);vec3 base=B.rgb*B.rgb;float ty=B.a,lawn=1.-smoothstep(.05,.25,ty),leaf=smoothstep(.86,.97,ty),dry=smoothstep(.36,.72,ty)*(1.-leaf);
+ vec4 B=textureLod(grB,uv,0.);vec3 base=B.rgb*B.rgb;float ty=B.a,lawn=1.-smoothstep(.05,.25,ty),leaf=smoothstep(.86,.97,ty),dry=smoothstep(.36,.72,ty)*(1.-leaf);if(lawn>.5&&d>56.)return;
  vec2 w=at+driver.yz;float bloom=noise(w*.055+61.);if(pB.w>.5&&(hash(hk+77.)<mix(1.02,.84,smoothstep(.46,.72,bloom))||lawn>.6||leaf>.4||d>34.))return;float b=p.z,h1=hash(vec2(hk.x+b*7.3,hk.y+1.)),h2=hash(vec2(hk.x+2.,hk.y+b*5.1+3.)),h3=hash(vec2(hk.x+b*3.7+11.,hk.y+5.)),h4=hash(vec2(hk.x+17.,hk.y+b*9.1)),h5=hash(hk+31.);
  float an=6.2832*mix(h1+b*.17,b*.1667+h1*.10+h5,leaf),t=p.y;vec2 dir=vec2(cos(an),sin(an));
- float wide=pow(1./max(k,.02),.52),tall=A.b*grow*(.60+.62*h3)*mix(1.,.55+.9*noise(w*.33),1.-lawn),ln=mix(mix(.35,.85,h4),mix(1.05,2.1,h4),leaf);
+ float wide=pow(1./max(k,.02),.52),tall=A.b*grow*(.60+.62*h3)*mix(1.,.55+.9*noise(w*.33),1.-lawn)*(1.-lawn*smoothstep(34.,55.,d)),ln=mix(mix(.35,.85,h4),mix(1.05,2.1,h4),leaf);
  // blades close to the player's car lie flat, the ones beside a fast car are blown outwards
  vec2 l=mat2(cos(driver.x),-sin(driver.x),sin(driver.x),cos(driver.x))*at;float car=driver.w==-.0625?0.:(1.-smoothstep(.82,1.18,abs(l.x)))*(1.-smoothstep(2.15,2.6,abs(l.y)));tall*=1.-.88*car;
  float rush=driver.w==-.0625?0.:exp(-max(abs(l.x)-1.,0.)*.8)*smoothstep(-2.6,1.,l.y)*(1.-smoothstep(3.,11.,l.y))*clamp(driver.w*.025,0.,1.);
@@ -4829,9 +4847,9 @@ void main(){
    s.next.set=texStage;paint(s.next,X,Z);s.fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()
   },
   draw(eye,f,right,up,lens,aspect){
-   const s=slots[view36?.i||0];if(!qualityIndex||!s?.live||!this.on)return;const m=s.now,reach=[0,74,118][qualityIndex],full=[0,560,FULL][qualityIndex],cx=m.x-px,cz=m.z-pz,kx=hypot(1,lens/aspect),ky=hypot(1,lens);if(hypot(cx,cz)>60)return;
+   const s=slots[view36?.i||0];if(!qualityIndex||!s?.live||!this.on)return;const m=s.now,reach=[0,74,view36?84:118][qualityIndex],full=[0,560,view36?700:FULL][qualityIndex],cx=m.x-px,cz=m.z-pz,kx=hypot(1,lens/aspect),ky=hypot(1,lens);if(hypot(cx,cz)>60)return;
    for(const g of group)g.length=0;this.stats.tiles=this.stats.tufts=0;
-   for(let j=0;j<K;j++)for(let i=0;i<K;i++){const o=(j*K+i)*4;if(m.occ[o]<.015)continue;const x=cx-H+i*CELL,z=cz-H+j*CELL,lo=m.occ[o+1]+m.y-carY,hi=m.occ[o+2]+m.occ[o+3]+m.y-carY,ox=x+CELL/2-eye[0],oz=z+CELL/2-eye[2],oy=(lo+hi)/2-eye[1],R=5.9+(hi-lo)/2,d=hypot(max(0,abs(ox)-CELL/2),max(0,abs(oz)-CELL/2));if(d>reach)continue;
+   for(let j=0;j<K;j++)for(let i=0;i<K;i++){const o=(j*K+i)*4;if(m.occ[o]<.015)continue;const x=cx-H+i*CELL,z=cz-H+j*CELL,lo=m.occ[o+1]+m.y-carY,hi=m.occ[o+2]+m.occ[o+3]+m.y-carY,ox=x+CELL/2-eye[0],oz=z+CELL/2-eye[2],oy=(lo+hi)/2-eye[1],R=5.9+(hi-lo)/2,d=hypot(max(0,abs(ox)-CELL/2),max(0,abs(oz)-CELL/2));if(d>(m.occ[o+3]<.13?min(reach,56):reach))continue;
     const w=ox*f[0]+oy*f[1]+oz*f[2];if(w<-R)continue;const u=ox*right[0]+oy*right[1]+oz*right[2],v=ox*up[0]+oy*up[1]+oz*up[2];if(abs(u)*lens/aspect-w>R*kx||abs(v)*lens-w>R*ky)continue;
     let r=0;while(r<rings.length-1&&d>=rings[r+1])r++;const wx=Math.round((m.x-H)/CELL)+i,wz=Math.round((m.z-H)/CELL)+j;group[r].push(x,z,fract36(wx*.754877+wz*.1327),fract36(wx*.21353+wz*.569840))}
    let any=false;
@@ -4842,18 +4860,18 @@ void main(){
    if(any)gl.bindVertexArray(null)
   }}
 })();
-const nature={kinds:[],ready:false,cells:new Map(),plan:[]};
+const nature={seen:[],kinds:[],ready:false,cells:new Map(),plan:[]};
 // plant(kind,x,z,size[,y]) may be called any time before the models arrive
 const natFit={jungleA:1.1,jungleB:1.1,street:1.07,acacia:1.1,fir:.9,fir2:1.2};
 function plant(kind,x,z,size=1,y=null,turn=null){
  if(compact)return;if(kind==='fir'&&fract36(x*.7313+z*.2931)>.5)kind='fir2';size*=natFit[kind]||1;const k=Math.floor(x/64)+','+Math.floor(z/64);let c=nature.cells.get(k);
  if(!c)nature.cells.set(k,c={x:(Math.floor(x/64)+.5)*64,z:(Math.floor(z/64)+.5)*64,h:0,lo:1e9,by:{}});
- const h=y??elev(x,z),a=turn??(x*12.9898+z*78.233)%T,q=fract36(x*.317+z*.731);(c.by[kind]??=[]).push(x,h-.06,z,size,cos(a),sin(a),turn>=100?q+2:q,q>.5?1:0);c.h=max(c.h,h+16*size);c.lo=min(c.lo,h)
+ const h=y??elev(x,z),a=turn??(x*12.9898+z*78.233)%T,q=fract36(x*.317+z*.731);(c.by[kind]??=[]).push(x,h-.06,z,size,cos(a),sin(a),turn>=200?q+4:turn>=100?q+2:q,q>.5?1:0);c.h=max(c.h,h+16*size);c.lo=min(c.lo,h)
 }
 function fract36(v){return v-Math.floor(v)}
 async function loadNature(){
  if(compact)return;
- const res=await fetch('/world/nat.bin?v=3');if(!res.ok)throw Error('plants '+res.status);
+ const res=await fetch('/world/nat4.bin?v=1');if(!res.ok)throw Error('plants '+res.status);
  const buf=await res.arrayBuffer(),hl=new DataView(buf).getUint32(0,true),H=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,hl)));let at=4+hl;
  const geo=await inflatePack(buf.slice(at,at+H.geo));at+=H.geo;
  const n=H.im.length,mk=(unit,f)=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D_ARRAY,t);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,f,512,512,n);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);const a=gl.getExtension('EXT_texture_filter_anisotropic');if(a)gl.texParameterf(gl.TEXTURE_2D_ARRAY,a.TEXTURE_MAX_ANISOTROPY_EXT,4);return t};
@@ -4874,7 +4892,7 @@ async function loadNature(){
   if(s.imp>=0){const vao=gl.createVertexArray();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,0,0,1,1,0,1,1,1,1,1,0,-1,0,0,1,1,1,1,0,-1,1,0,0]),gl.STATIC_DRAW);
    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,16,0);gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,16,8);instance();lods.push({vao,n:-6})}
   // sight lines: tall trees stay to the horizon, ferns only beside the road
-  const big=s.h>3.2&&!s.rock;s.far=big?[46,135,320,2300]:s.n==='cliff'?[90,260,1500]:s.rock?[24,75,420]:s.h>1.1?[16,48,170]:[11,34,105];
+  const big=s.h>3.2&&!s.rock;s.far=big?[46,135,320,2300]:s.n==='cliff'?[90,260,1500]:s.rock?[24,75,420]:s.n==='hedge'?[17,60,230]:s.n==='bush'?[13,44,150]:s.h>1.1?[16,48,170]:[11,34,105];
   if(big&&s.imp<0)s.far=[36,105,900];
   nature.kinds.push({...s,lods,big,out:lods.map(()=>({a:new Float32Array(8*256),n:0}))})}
  gl.bindVertexArray(null);nature.index=Object.fromEntries(nature.kinds.map((k,i)=>[k.n,i]));
@@ -4883,22 +4901,28 @@ async function loadNature(){
 function drawNature(depth,reflect,probeView){
  if(!nature.ready||reflect||probeView)return;
  const level=sunCull?sunCull.i+1:depth?0:-1;if(level>2)return;
- const q=[.55,.8,1][qualityIndex]??1,reach=[78,230,800][level]??2300*q;
- for(const c of nature.list){const dx=c.x-px,dz=c.z-pz,d=hypot(dx,dz);if(d-46>reach||!fieldCheck(c.x,c.z,54,c.h))continue;
+ const half=view36?.8:1,q=([.55,.8,1][qualityIndex]??1)*half,reach=[78*half,230,800][level]??2300*q;
+ const seen=nature.seen;seen.length=0;for(const c of nature.list){const dx=c.x-px,dz=c.z-pz,d=hypot(dx,dz);if(d-46>reach||!fieldCheck(c.x,c.z,54,c.h))continue;c.d=d;seen.push(c)}
+ if(level<0)seen.sort((a,b)=>a.d-b.d);for(const c of seen){const d=c.d;
   for(const [k,v] of c.sets){const last=k.far.length-1,far=k.far[last];if(d-46>far*q||level>0&&!k.big&&k.n!=='cliff'||level===2&&k.h<6)continue;
    for(let i=0;i<v.length;i+=8){const x=v[i]-px,z=v[i+2]-pz,e=hypot(x,z)/(k.big?1:max(.6,v[i+3]));if(e>far*q)continue;let l;
-    if(level<0){l=0;while(e>k.far[l]*q)l++}else if(level===0){if(e>(k.big?95:30))continue;l=k.big?1:2}else l=2;
+    if(level<0){l=0;while(e>k.far[l]*q)l++}else if(level===0){if(e>(k.big?95:30)*half)continue;l=k.big?e<20?1:e<38||k.far.length<4?2:3:2}else l=(level===2||e>105)&&k.far.length>3?3:2;
     const o=k.out[l];if(o.n*8+8>o.a.length){const b=new Float32Array(o.a.length*2);b.set(o.a);o.a=b}
     const f=o.n++*8;for(let j=0;j<8;j++)o.a[f+j]=v[i+j];if(level<0&&e>far*q*.86)o.a[f+3]*=(far*q-e)/(far*q*.14)
    }}}
  let total=0;for(const k of nature.kinds)for(const o of k.out)total+=o.n;if(!total)return;
  gl.bindBuffer(gl.ARRAY_BUFFER,nature.inst);if(nature.size===undefined||nature.size<total){nature.size=Math.ceil(total*1.5)}
- gl.bufferData(gl.ARRAY_BUFFER,nature.size*32,gl.STREAM_DRAW);let at=0;
+ if(!nature.all||nature.all.length<nature.size*8)nature.all=new Float32Array(nature.size*8);let at=0;
+ for(let l=0;l<4;l++)for(const k of nature.kinds){const o=k.out[l];if(o?.n){nature.all.set(o.a.subarray(0,o.n*8),at);at+=o.n*8}}gl.bufferData(gl.ARRAY_BUFFER,nature.all,gl.STREAM_DRAW,0,at);
  uni('offset',-px,-carY,-pz);
- for(const k of nature.kinds)for(let l=0;l<k.out.length;l++){const o=k.out[l];if(!o.n)continue;const m=k.lods[l],pic=m.n<0;
-  gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,nature.inst);gl.bufferSubData(gl.ARRAY_BUFFER,at*32,o.a,0,o.n*8);gl.vertexAttribPointer(4,4,gl.FLOAT,false,32,at*32);gl.vertexAttribPointer(5,4,gl.FLOAT,false,32,at*32+16);at+=o.n;
-  uni('natK',pic?k.imp:k.s,pic?1:0,pic?k.w/.98:k.n[0]==='m'?22:15,pic?k.h/.98:k.rock?2:1);sync(natP);
-  pic?gl.drawArraysInstanced(gl.TRIANGLES,0,6,o.n):gl.drawElementsInstanced(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0,o.n);o.n=0}
+ const two=level<0&&qualityIndex>0;
+ for(let turn=two?0:1;turn<2;turn++){at=0;
+  if(two){if(turn){gl.colorMask(true,true,true,true);gl.depthMask(false);gl.depthFunc(gl.EQUAL)}else gl.colorMask(false,false,false,false)}
+  for(let l=0;l<4;l++)for(const k of nature.kinds){const o=k.out[l];if(!o||!o.n)continue;const m=k.lods[l],pic=m.n<0;
+   gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,nature.inst);gl.vertexAttribPointer(4,4,gl.FLOAT,false,32,at*32);gl.vertexAttribPointer(5,4,gl.FLOAT,false,32,at*32+16);at+=o.n;
+   uni('natK',pic?k.imp:k.s,(pic?1:0)+(two?turn?8:4:0),pic?k.w/.98:k.n[0]==='m'?22:15,pic?k.h/.98:k.rock?2:1);sync(natP);
+   pic?gl.drawArraysInstanced(gl.TRIANGLES,0,6,o.n):gl.drawElementsInstanced(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0,o.n);if(turn)o.n=0}}
+ if(two){gl.depthMask(true);gl.depthFunc(gl.GREATER)}
  gl.bindVertexArray(null)
 }
 // ================================================================= PEOPLE: skinned walkers (Microsoft Rocketbox, MIT)
@@ -4965,8 +4989,9 @@ function person(who,x,y,z,a,walked,scale=1,seed=0,look=0){
 const gulfCast=[0,1,2,0,3,1,4,0,10,5,1,9],cityCast=[3,5,7,4,8,6,9,10,11,5,8,3,6,7,4,11,2];
 function castFor(x,j){return x>6900?gulfCast[j%12]:cityCast[j%17]}
 function flushPeople(){
- let total=0;for(const k of crowd.kinds)for(const o of k.out)total+=o.n;if(!total)return;gl.bindBuffer(gl.ARRAY_BUFFER,crowd.inst);gl.bufferData(gl.ARRAY_BUFFER,max(512,total)*32,gl.STREAM_DRAW);let at=0;
- for(const k of crowd.kinds)k.out.forEach((o,l)=>{if(!o.n)return;const m=k.lods[l];gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,crowd.inst);gl.bufferSubData(gl.ARRAY_BUFFER,at*32,o.a,0,o.n*8);gl.vertexAttribPointer(4,4,gl.FLOAT,false,32,at*32);gl.vertexAttribPointer(5,4,gl.FLOAT,false,32,at*32+16);at+=o.n;
+ let total=0;for(const k of crowd.kinds)for(const o of k.out)total+=o.n;if(!total)return;gl.bindBuffer(gl.ARRAY_BUFFER,crowd.inst);if(!crowd.all||crowd.all.length<total*8)crowd.all=new Float32Array(max(512,total*2)*8);let at=0;
+ for(const k of crowd.kinds)for(const o of k.out)if(o.n){crowd.all.set(o.a.subarray(0,o.n*8),at);at+=o.n*8}gl.bufferData(gl.ARRAY_BUFFER,crowd.all,gl.STREAM_DRAW,0,at);at=0;
+ for(const k of crowd.kinds)k.out.forEach((o,l)=>{if(!o.n)return;const m=k.lods[l];gl.bindVertexArray(m.vao);gl.bindBuffer(gl.ARRAY_BUFFER,crowd.inst);gl.vertexAttribPointer(4,4,gl.FLOAT,false,32,at*32);gl.vertexAttribPointer(5,4,gl.FLOAT,false,32,at*32+16);at+=o.n;
   uni('manK',k.s,k.row,k.F,0);sync(manP);gl.drawElementsInstanced(gl.TRIANGLES,m.n,gl.UNSIGNED_SHORT,0,o.n);o.n=0});gl.bindVertexArray(null)
 }
 // camel trains cross the dunes; guides walk in front. The camp has people round the fire.
@@ -4979,6 +5004,7 @@ function caravans(depth){
 }
 const desertRocks=[],CAMP=[8330,985];
 const segGroups=[[],[],[],[]],segIsle=x=>x>11200?3:clamp(Math.floor((x+2240)/4480),0,2);
+const flat36=[],green36=[];let land36=()=>0;const KEEP36=[[-1960,560],[-1540,-1260],[70,900],[1790,1210],[-640,60],[3420,30],[5640,1470],[6120,-1040],[2660,600],[9110,-110],[8160,-2560],[8140,1080],[9980,90],[9450,-1470],[4100,2570],[4560,3180],[4230,3450],[13240,650],[12860,690],[13480,60],[12990,-570],[690,2700],[-760,3330],[120,3480],[4030,320],[5600,-940],[2710,514],[4690,-520],[5130,940],[0,-1420],[480,320],[675,320],[1690,1120],[-260,320],[0,1260],[3150,-376],[4470,98],[3370,83]];
 const paths=[],segments=[],trees=[],blocks=[],lots=[[-510,0,128,114],[0,0,36,825],[1600,730,57,46],[480,240,68,55],[675,240,72,54],[-260,615,153,274]],found=new Set();
 const circles=[[1430,0,61],[1170,-940,46]];
 const cityX=[210,390,580,765,935,1170,1430,1690],cityZ=[-1180,-940,-620,-480,-320,-160,0,160,320,550,810,1120];
@@ -5268,6 +5294,7 @@ const terrainTiles=[];
 for(let z=0;z<NZ-1;z+=24)for(let x=0;x<126;x+=24){
  let xe=min(126,x+24),ze=min(NZ-1,z+24);
  for(let j=z;j<ze;j++)for(let i=x;i<xe;i++)quad(groundVertex(i,j),groundVertex(i+1,j),groundVertex(i+1,j+1),groundVertex(i,j+1),0,17);
+ if(!compact)for(let o=0;o<data.length;o+=10){const i=Math.round((data[o]+WORLD.halfX)/cell),j=Math.round((data[o+2]+WORLD.halfZ)/cell),h=(a,b)=>heights[clamp(b,0,NZ-1)*NX+clamp(a,0,NX-1)],n=unit([h(i-1,j)-h(i+1,j),2*cell,h(i,j-1)-h(i,j+1)]);data[o+3]=n[0];data[o+4]=n[1];data[o+5]=n[2]}
  terrainTiles.push([((x+xe)*.5)*cell-WORLD.halfX,((z+ze)*.5)*cell-WORLD.halfZ,mesh()])
 }
 quad([0,-.055,-1536],[2016,-.055,-1536],[2016,-.055,1536],[0,-.055,1536],0,17);
@@ -5543,6 +5570,7 @@ function emitLights(fn){
  gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
  fn();gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(true)
 }
+function roofW36(x,z){return walls36?[0x8c8f8d,0xa39f95,0x6f7274,0xb0a999,0x80786f,0x979c9d][Math.floor(fract36(x*.0713+z*.1931)*6)]:0xb5b8b0}
 function buildIsland(){
  seed=387;
  // All palm locations are determined once and do not change with the car.
@@ -5561,7 +5589,7 @@ function buildIsland(){
    blocks.push([x,z,w,d]);
    let col=[0x48667a,0x716052,0x627b82,0x455062,0x8c9290][Math.floor(rand()*5)];
    const S36=walls36&&walls36.pick(x,z,h);if(walls36){walls36.style=S36;walls36.hid=1}
-   box(x,h*.5,z,w*2,h,d*2,col,8);if(walls36)walls36.hid=0;box(x,h+.22,z,w*2+.58,.44,d*2+.58,0xb5b8b0);
+   box(x,h*.5,z,w*2,h,d*2,col,8);if(walls36)walls36.hid=0;box(x,h+.22,z,w*2+.58,.44,d*2+.58,roofW36(x,z));
    if(walls36){box(x,1.56,z,w*2+1,3.12,d*2+1,0x273340,59);walls36.style=null;walls36.trim(x,z,w,d,h,3.4,S36)}else box(x,1.44,z,w*2+1,2.88,d*2+1,0x273340,8);
    if(h>18||walls36)box(x,3.2,z,w*2+1.3,.26,d*2+1.3,walls36?walls36.band(S36[0]):0xa7afa9,35);
    let brand=[0xe93355,0x23bcfa,0xfca01f,0x27d8c7,0x936eff][Math.floor(abs(x*.13+z*.81))%5];
@@ -5612,6 +5640,9 @@ function buildIsland(){
     box((a+b)*.5,.073,u-s*1.35,b-a,.16,.24,0xbec4bc,35)
    }
   }
+  if(!compact)for(let [x,s] of [[x0,1],[x1,-1]]){const a=z0+15,b=z1-15,u=x+s*((x===580||x===1430?10:8)+3.8),n=Math.max(1,Math.round((b-a)/12));let from=null;
+   for(let i=0;i<=n;i++){const p=a+(b-a)*i/n,q=a+(b-a)*(i+1)/n,m=(p+q)/2,ok=i<n&&[p,m,q].every(v=>{const r=nearest(u,v);return r.dist>r.w+2.2})&&!roundaboutInterior(u,m)&&!lots.some(([a,b,w,h])=>abs(u-a)<w+2&&abs(m-b)<h+6);
+    if(ok){from??=p;continue}if(from!==null){const c=(from+p)/2,l=p-from;box(u,.033,c,2.7,.09,l,0xa4a6a1,35);box(u-s*1.35,.073,c,.24,.16,l,0xbec4bc,35);from=null}}}
   if(data.length)addTile((x0+x1)/2,(z0+z1)/2)
  }
  // Actual roundabouts have grass islands, raised stone curbs and a central sculpture.
@@ -5924,6 +5955,7 @@ const chooseFrom=a=>a[Math.floor(dice()*a.length)];
 const frontage=[0x487493,0x4c6d82,0x335d68,0xa78976,0x738288,0xc2b29e,0x647998,0x85abad,0x5e544b,0x2b4659];
 const neon=[0x61eeeb,0xff5067,0xffb036,0x56b6ff,0xe571ed,0xb3f533];
 function plaza(x,z,w,d,c,y=.025,k=35){
+ flat36.push([x,z,w,d,k]);
  quad([x-w/2,y,z-d/2],[x+w/2,y,z-d/2],[x+w/2,y,z+d/2],[x-w/2,y,z+d/2],c,k)
 }
 function stripeText(word,x,y,z,size,col,flip=1){
@@ -5985,13 +6017,14 @@ function channel(z,index){
  addTile(2240,z)
 }
 seaLinks.forEach(channel);
+const roof36=(x,z)=>walls36?[0x8c8f8d,0xa39f95,0x6f7274,0xb0a999,0x80786f,0x979c9d][Math.floor(fract36(x*.0713+z*.1931)*6)]:0xb5b8b0;
 function tower(x,z,w,d,h,kind,side=1){
  let color=chooseFrom(frontage),sign=chooseFrom(neon);
  let podium=kind!==4&&h>14;
  blocks.push([x,z,w+.48,d+.48]);
  const S36=walls36&&walls36.pick(x,z,h);if(walls36){walls36.style=S36;walls36.hid=podium?1:0}
  box(x,h*.5,z,w*2,h,d*2,color,8);if(walls36)walls36.hid=0;
- box(x,h+.25,z,w*2+1,.53,d*2+1,0xbcc4c3,35);if(walls36)walls36.trim(x,z,w,d,h,podium?3.7:3.2,S36);
+ box(x,h+.25,z,w*2+1,.53,d*2+1,roof36(x,z),35);if(walls36)walls36.trim(x,z,w,d,h,podium?3.7:3.2,S36);
  if(podium){
   box(x,1.59,z,w*2+1,3.18,d*2+1,0x4d4b45,59);
   box(x,3.39,z,w*2+2,.44,d*2+2,walls36?walls36.band(S36[0]):0x242e39,35);
@@ -6000,7 +6033,7 @@ function tower(x,z,w,d,h,kind,side=1){
  if(h>49){
   let crown=kind===0?h*.187:kind===1?8:4;
   box(x,h+crown*.5,z,1.48*w,crown,1.46*d,color,8);
-  box(x,h+crown,z,1.52*w,.72,1.50*d,sign,56);
+  if(walls36){box(x,h+crown+.05,z,1.54*w,.9,1.52*d,0x8d9291,35);box(x,h+crown-.62,z,1.50*w,.16,1.48*d,sign,56);box(x+w*.2,h+crown+1.5,z-d*.16,w*.5,2.2,d*.44,0x7f8687,35);box(x-w*.34,h+crown+1,z+d*.3,w*.3,1.1,d*.26,0x9ba1a2,35)}else box(x,h+crown,z,1.52*w,.72,1.50*d,sign,56);
   if(h>95){
    rod([x,h+crown,z],[x,h+crown+23,z],.49,0xabb7c8,35,5,.145);
    box(x,h+crown+23,z,.65,.43,.65,0xff431c,5);
@@ -6008,7 +6041,7 @@ function tower(x,z,w,d,h,kind,side=1){
   }
   if(kind%2===0)for(let s of [-1,1])if(walls36){if(S36[0]<.3)for(let t of [-1,1])box(x+(w-.22)*s,.5*h,z+(d-.22)*t,.89,h,.89,0xb4bec1,35)}else box(x+(w-.22)*s,.5*h,z,.89,h,d*2+.45,0xb4bec1,35);
   if(kind===1)for(let y=16;y<h;y+=23)box(x,y,z,2*w+.51,.55,2*d+.5,0x364552,35);
- }else if(h>12)box(x,h+1.1,z,w*.96,2.16,d*.63,0x647786,35);
+ }else if(h>12)box(x,h+1.1,z,w*.96,2.16,d*.63,walls36?0x85898a:0x647786,35);
  if(kind===2||kind===3){
   for(let y=7;y<h-.3;y+=6.5){
    let a=w*.72,b=z+side*(d+.95);
@@ -6024,7 +6057,7 @@ function promenade(x,z,axis,len,n){
  promenades.push([x,z,axis,len,n,dice()*100])
 }
 function garden(x,z,w,d,n){
- plaza(x,z,w,d,0x557a40,.036,40);
+ if(!compact&&x<10900&&abs(z)<1400)green36.push([x,z,w,d]);else plaza(x,z,w,d,0x557a40,.036,40);
  for(let j=0;j<n;j++)shrubs.push([x+(dice()-.5)*(w-4),z+(dice()-.5)*(d-4),Math.floor(dice()*3)])
 }
 function carPark(x,z,rows,cols){
@@ -6916,7 +6949,7 @@ const forests=[];
 for(let j=-5;j<5;j++)for(let i=-7;i<0;i++){
  if(i===-7)await progress('Preparing the coast…',73+j+5);
  let U=i*288,V=j*304;
- for(let a=0;a<(compact?97:270);a++){
+ for(let a=0;a<(compact?97:460);a++){
   let x=U+rand()*288,z=V+rand()*304;
   let r=nearest(x,z);
   if(x< -1925||x> -62||islandEdge(x,z)>253||r.dist<r.w+5||asphalt(x,z,r))continue;
@@ -6956,20 +6989,44 @@ if(!compact){
   for(let k=1;k<lv.length;k++)for(let i=1;i<lv[0].length;i++){const a=lv[k-1][i-1],b=lv[k-1][i],c=lv[k][i],d=lv[k][i-1],n=Math.max(1,Math.ceil(hypot(b[0]-a[0],b[2]-a[2])/60)),m=(p,q,t)=>p.map((v,j)=>v+(q[j]-v)*t);
    for(let j=0;j<n;j++)quad(m(a,b,j/n),m(a,b,(j+1)/n),m(d,c,(j+1)/n),m(d,c,j/n),0,18)}}
  const keep=data;shore=mesh();
- // land use for the ground shader: pavement, lawns, shade beside buildings
- const S=.5,W=4350,H=1600,sheet=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalCompositeOperation='lighter';g.lineJoin='round';return g};
+ // land use for the ground shader and for planting: red = paved, green = lawn (half green = flower meadow), blue = shade beside buildings
+ const S=.5,W=6500,H=1600,sheet=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#000';g.fillRect(0,0,W,H);g.lineJoin='round';g.lineCap='round';return g};
  const g=sheet(),shade=sheet(),out=sheet();
  const X=x=>(x+2100)*S,Z=z=>(z+1600)*S;
- // lawns fill the inner half of many blocks
  let q=77;const rr=()=>((q=Math.imul(q,1664525)+1013904223>>>0)/4294967296);
- g.fillStyle='#0f0';
- const cells=(xs,zs)=>{for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){const a=xs[i-1]+21,b=xs[i]-21,c=zs[j-1]+21,d=zs[j]-21;for(let k=0;k<3;k++){if(rr()<.25)continue;const w=(b-a)*(.35+rr()*.55),h=(d-c)*(.3+rr()*.5);g.fillRect(X(a+rr()*(b-a-w)),Z(c+rr()*(d-c-h)),w*S,h*S)}}};
- cells(cityX,cityZ);cells(avenues,streets);
+ const LAWN='#0f0',MEADOW='#00a800',PAVE='#000';
+ const rect=(c,x0,z0,x1,z1)=>{g.fillStyle=c;g.fillRect(X(x0),Z(z0),(x1-x0)*S,(z1-z0)*S)},disc=(c,x,z,r)=>{g.fillStyle=c;g.beginPath();g.arc(X(x),Z(z),r*S,0,T);g.fill()},path=(w,...p)=>{g.strokeStyle='#f00';g.lineWidth=w*S;g.beginPath();p.forEach(([x,z],i)=>i?g.lineTo(X(x),Z(z)):g.moveTo(X(x),Z(z)));g.stroke()};
+ // one block of the city: a park, lawns with footpaths between the houses, or a paved square with a few beds
+ const block=(x0,z0,x1,z1,kind)=>{const cx=(x0+x1)/2,cz=(z0+z1)/2,w=x1-x0,d=z1-z0;
+  if(kind==='square'){for(let k=0;k<2+w*d/16000;k++){const a=16+rr()*30,b=14+rr()*24,u=x0+20+rr()*(w-40-a),v=z0+20+rr()*(d-40-b);rect(LAWN,u,v,u+a,v+b)}return}
+  rect(LAWN,x0,z0,x1,z1);
+  if(kind==='park'){for(let k=0;k<w*d/9000;k++){const r=9+rr()*17;disc(MEADOW,x0+20+rr()*(w-40),z0+20+rr()*(d-40),r)}
+   const r=min(w,d)*.2;g.strokeStyle='#f00';g.lineWidth=5*S;g.beginPath();g.ellipse(X(cx),Z(cz),r*S*(w>d?1.5:1),r*S*(d>w?1.5:1),0,0,T);g.stroke();
+   path(5,[x0,z0+d*.2],[cx-r*.7,cz-r*.7]);path(5,[x1,z1-d*.2],[cx+r*.7,cz+r*.7]);path(5,[x0+w*.8,z0],[cx+r*.7,cz-r*.7]);path(5,[x0+w*.2,z1],[cx-r*.7,cz+r*.7]);disc('#f00',cx,cz,6);return}
+  const m=Math.max(1,Math.round(w/88)),n=Math.max(1,Math.round(d/88));for(let i=1;i<=m;i++)if(rr()<.7){const x=x0+w*(i-.5)/m;path(4.6,[x,z0],[x,z1])}for(let i=1;i<=n;i++)if(rr()<.7){const z=z0+d*(i-.5)/n;path(4.6,[x0,z],[x1,z])}};
+ {const kinds=(p,s)=>{const v=rr();return v<p?'park':v<p+s?'square':'lawn'};
+  // Pacific West: green strips beside the airstrip and along the coast, mixed blocks in the grid
+  const xs=[36,...cityX,1866],zs=[-1408,...cityZ,1408];
+  for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){const rim=i===1||i===xs.length-1||j===1||j===zs.length-1,far=hypot((xs[i-1]+xs[i])/2-1430,(zs[j-1]+zs[j])/2+80);block(xs[i-1],zs[j-1],xs[i],zs[j],rim?(rr()<.6?'park':'lawn'):kinds(.14,far<420?.45:.2))}
+  // Pacific East: the dense middle keeps its squares, the rest is green
+  for(let i=1;i<avenues.length;i++)for(let j=1;j<streets.length;j++){const x=(avenues[i-1]+avenues[i])/2,z=(streets[j-1]+streets[j])/2,core=exp(-(((x-4020)/876)**2+((z+310)/670)**2));block(avenues[i-1],streets[j-1],avenues[i],streets[j],core>.27?(rr()<.34?'lawn':'square'):kinds(.3,.08))}
+  rect(LAWN,2480,-1408,2600,1408);rect(LAWN,6360,-1408,6480,1408);
+  // Dubai: watered gardens between the towers, squares on Sheikh Zayed Road
+  const dz=[-1408,-940,-620,-320,0,320,412],dx=[7096,...dubaiX,10824];for(let i=1;i<dx.length;i++)for(let j=1;j<dz.length;j++)block(dx[i-1],dz[j-1],dx[i],dz[j],j===6?'lawn':j===3||j===4?kinds(.2,.4):kinds(.3,.22));
+ }
+ for(const [x,z,w,d] of green36)rect(LAWN,x-w/2,z-d/2,x+w/2,z+d/2);
+ // everything that is built or driven on is paved
  g.fillStyle='#f00';for(const b of blocks)if(b[2]>4&&b[3]>4)g.fillRect(X(b[0]-b[2]-4),Z(b[1]-b[3]-4),(2*b[2]+8)*S,(2*b[3]+8)*S);
- g.strokeStyle='#f00';for(const {points,w} of paths){g.lineWidth=(2*w+9)*S;g.beginPath();points.forEach(([x,z],i)=>i?g.lineTo(X(x),Z(z)):g.moveTo(X(x),Z(z)));g.stroke()}
+ for(const [x,z,w,d] of lots)if(x>30||x<-100)g.fillRect(X(x-w-1),Z(z-d-1),(2*w+2)*S,(2*d+2)*S);
+ for(const [x,z,w,d,k] of flat36)if(k===41&&w>9&&d>9)g.fillRect(X(x-w/2),Z(z-d/2),w*S,d*S);
+ g.strokeStyle='#f00';for(const {points,w} of paths){if(points[0][0]>11000)continue;g.lineWidth=(2*w+(points[0][0]>7000?.4:points[0][0]>2560?14.4:9))*S;g.beginPath();points.forEach(([x,z],i)=>i?g.lineTo(X(x),Z(z)):g.moveTo(X(x),Z(z)));g.stroke()}
+ // the pavements of Dubai lie behind a green verge
+ {const zs=[-1420,-940,-620,-320,0,320];for(let i=0;i<10;i++)for(let j=0;j<5;j++){const x=7440+i*320,a=zs[j]+(j===3?21:13)+2,b=zs[j+1]-(j===2?21:13)-2;for(const [u,v,w,d] of [[x-143,a,286,5],[x-143,b-5,286,5],[x-145,a,5,b-a],[x+140,a,5,b-a]])g.fillRect(X(u),Z(v),w*S,d*S)}}
  shade.fillStyle='rgba(0,0,255,.8)';for(const b of blocks)if(b[2]>4&&b[3]>4)shade.fillRect(X(b[0]-b[2]),Z(b[1]-b[3]),2*b[2]*S,2*b[3]*S);
- out.filter='blur(1.5px)';out.drawImage(g.canvas,0,0);out.filter='blur(3px)';out.drawImage(shade.canvas,0,0);
+ out.globalCompositeOperation='lighter';out.filter='blur(1px)';out.drawImage(g.canvas,0,0);out.filter='blur(3px)';out.drawImage(shade.canvas,0,0);
  const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+UNITS.landMap);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,out.canvas);
+ // the planner reads the same map, without the soft edges
+ {const px=g.getImageData(0,0,W,H).data;land36=(x,z)=>{const i=Math.floor(X(x)),j=Math.floor(Z(z));if(i<0||j<0||i>=W||j>=H)return 0;const o=(j*W+i)*4;return px[o]>40?0:px[o+1]>200?1:px[o+1]>90?2:px[o+1]>8?0:-1}}
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);gl.activeTexture(gl.TEXTURE0);
  for(const [x,y,z,r,c] of lightPoints)if(y<12){const k=rgb(c).map(v=>v**2.2*4.2);pipe.lampAll.push([x,y,z,max(3.4,y*.92),...k])}
  for(const f of floods)pipe.lampAll.push(f);if(walls36)for(const f of walls36.glow)pipe.lampAll.push(f);
@@ -7274,7 +7331,7 @@ const seats=(()=>{
  rod([2.16,.16,0],[2.16,1.22,0],.343,0x30373a,35,10);
  rod([2.16,1.02,0],[2.16,1.106,0],.352,0x6bd9bf,35,10);
  box(-2.64,.42,0,2.17,.55,.91,0x67615a,35);
- for(let s of [-1,0,1])rod([-2.64+s*.63,.66,0],[-2.64+s*.63,1.09,0],.427,0x547739,35,7,.27);
+ if(compact)for(let s of [-1,0,1])rod([-2.64+s*.63,.66,0],[-2.64+s*.63,1.09,0],.427,0x547739,35,7,.27);
  return mesh()
 })();
 const express=(()=>{
@@ -7425,7 +7482,48 @@ if(!compact){let s36=9173;const D=()=>{s36=(s36*1664525+1013904223)>>>0;return s
  for(let i=0;i<44;i++){const a=i/44*T,[x,z]=falls.at(34+(17+D()*3)*sin(a),(20+D()*3)*cos(a));if(nearest(x,z).dist<13)continue;plant(pick(['mossRock','mossRock2']),x,z,.4+D()*1.1,-.2);if(i%2)plant('fern',x+D()*3-1.5,z+D()*3-1.5,1+D())}
  // more street trees across the old city
  for(const {points,w} of paths)if(w<=10)for(let i=1;i<points.length;i++){const [a,b]=[points[i-1],points[i]],l=hypot(b[0]-a[0],b[1]-a[1]);if(l<60||a[0]<2590||a[0]>6370||abs(a[1])>1425||abs(b[1])>1425)continue;const d=[(b[0]-a[0])/l,(b[1]-a[1])/l];
-  for(let k=20;k<l-14;k+=22)for(const s of [-1,1]){const x=a[0]+d[0]*k-d[1]*s*(w+2.5),z=a[1]+d[1]*k+d[0]*s*(w+2.5),r=nearest(x,z);if(r.dist<r.w+2||blocks.some(q=>abs(x-q[0])<q[2]+1.5&&abs(z-q[1])<q[3]+1.5)||trees.some(q=>abs(x-q[0])+abs(z-q[1])<9)||lightPoints.some(q=>abs(x-q[0])+abs(z-q[2])<4))continue;plant('street',x,z,.62+D()*.3);jungleTrunks.push([x,z])}}
+  for(let k=20;k<l-14;k+=22)for(const s of [-1,1]){const x=a[0]+d[0]*k-d[1]*s*(w+2.5),z=a[1]+d[1]*k+d[0]*s*(w+2.5),r=nearest(x,z);if(r.dist<r.w+2||blocks.some(q=>abs(x-q[0])<q[2]+1.5&&abs(z-q[1])<q[3]+1.5)||trees.some(q=>abs(x-q[0])+abs(z-q[1])<9)||lightPoints.some(q=>abs(x-q[0])+abs(z-q[2])<4))continue;plant('street',x,z,.62+D()*.3);jungleTrunks.push([x,z]);trees.push([x,z])}}
+ // ---- lawns, parks and streets of the three city islands
+ {const busy=new Map(),key=(i,j)=>i*4096+j,mark=(x,z,r=1)=>{const i=Math.floor(x/6),j=Math.floor(z/6)+600,k=key(i,j);let l=busy.get(k);if(!l)busy.set(k,l=[]);l.push(x,z,r)};
+  const free=(x,z,r)=>{const i=Math.floor(x/6),j=Math.floor(z/6)+600,m=Math.ceil((r+4)/6);for(let a=i-m;a<=i+m;a++)for(let b=j-m;b<=j+m;b++){const l=busy.get(key(a,b));if(l)for(let k=0;k<l.length;k+=3)if((l[k]-x)**2+(l[k+1]-z)**2<(l[k+2]+r)**2)return false}return true};
+  for(const [x,z] of trees)mark(x,z,3);for(const [x,z] of shrubs)mark(x,z,3.4);for(const [x,y,z] of lightPoints)if(y<12)mark(x,z,1.6);for(const h of hubs)mark(h[1],h[2],12);for(const [x,z] of KEEP36)mark(x,z,10);
+  for(const b of blocks)if(b[2]<=4||b[3]<=4)for(let u=-b[2];u<=b[2]+.01;u+=max(1,min(4,b[2])))for(let v=-b[3];v<=b[3]+.01;v+=max(1,min(4,b[3])))mark(b[0]+u,b[1]+v,2);
+  for(const r of ramps)for(let k=-70;k<=110;k+=6)for(const u of [-4,4])mark(r.x+sin(r.a)*k+cos(r.a)*u,r.z-cos(r.a)*k+sin(r.a)*u,r.w+1);
+  const put=(k,x,z,s,trunk=0,turn=null)=>{plant(k,x,z,s,null,turn);if(trunk){mark(x,z,trunk>1?3:1.4);jungleTrunks.push([x,z,min(.42,trunk*.42)])}else mark(x,z,.7)};
+  const zone=x=>x<2000?0:x<6900?1:2,near=(x,z,m)=>{const r=nearest(x,z);return r.dist<r.w+m};
+  const grove=(x,z)=>.5+.27*sin(x*.031+1.7*sin(z*.013))+.23*sin(z*.037+1.3*sin(x*.017+2.));
+  const tall=[['shade','street','fanPalm','jungleB','street','cocoPalm'],['street','shade','jungleB','street','acacia','fanPalm'],['datePalm','acacia','datePalm','shade','datePalm','street']],size={shade:[.45,.3],street:[.8,.4],jungleB:[.6,.3],fanPalm:[.75,.35],cocoPalm:[.7,.3],datePalm:[.75,.4],acacia:[.85,.6]};
+  // trees in loose groups on every lawn, bushes and flowers at their feet
+  for(const [x0,x1,z0,z1] of [[40,1862,-1404,1404],[2484,6478,-1404,1404],[7284,10476,-1404,410]])for(let x=x0;x<x1;x+=11.5)for(let z=z0;z<z1;z+=11.5){
+   const u=x+(D()-.5)*8.5,v=z+(D()-.5)*8.5,l=land36(u,v);if(l<1)continue;const o=zone(u),gr=grove(u,v)+(l===2?.18:0),w=D();if(w>gr*.62||near(u,v,5.5)||!free(u,v,2.6))continue;
+   const theme=tall[o][Math.floor(fract36(Math.floor(u/110)*.731+Math.floor(v/110)*.417)*6)],k=D()<.72?theme:pick(tall[o]),[a,b]=size[k];put(k,u,v,a+D()*b,1.5,D()<.05&&k!=='fanPalm'&&k!=='datePalm'&&k!=='cocoPalm'?100+D()*6:null);
+   for(let j=0;j<(l===2?3:1+D()*1.6);j++){const c=D()*T,r=1.8+D()*2.6,s=u+cos(c)*r,t=v+sin(c)*r;if(land36(s,t)>0&&free(s,t,.5))put(D()<.6?'bush':'shrub',s,t,.55+D()*.6,0,D()<.3?200+D()*6:null)}}
+  // hedges, flower bushes and trees follow the streets
+  for(const {points,w} of paths)for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(a[0]<20||a[0]>10900||a[1]>1500||a[1]<-1500)continue;const l=hypot(b[0]-a[0],b[1]-a[1]);if(l<4)continue;const d=[(b[0]-a[0])/l,(b[1]-a[1])/l],o=zone(a[0]),turnA=Math.atan2(d[1],d[0]);
+   const off=o===0?w+6.4:o===1?18.1:w+12.6;
+   for(const s of [-1,1]){const at=(k,q)=>[a[0]+d[0]*k-d[1]*s*q,a[1]+d[1]*k+d[0]*s*q];
+    for(let k=1;k<l;k+=2){const [x,z]=at(k,off);if(land36(x,z)<1)continue;const c=fract36(Math.floor((a[0]+d[0]*k)/46)*.619+Math.floor((a[1]+d[1]*k)/46)*.377+s*.21);if(c>.62)continue;const gap=fract36((d[0]*k+a[0]+d[1]*k+a[1])/46);if(gap<.12||near(x,z,o===0?5:o===1?6.5:10)||!free(x,z,.7))continue;
+     if(c<.36)put('hedge',x,z,1,0,turnA+(c<(o===2?.14:.05)?66*PI:0));else if(Math.floor(k/2)%2===0)put('bush',x,z,.62+D()*.3,0,(c<.5?200:0)+D()*6)}
+    // a row of tall palms or shade trees
+    const kind=o===0?(abs(d[1])>.7?'fanPalm':'street'):o===2?'datePalm':'street',row=o===0?(abs(d[1])>.7?w+2.7:w+8.8):o===1?22.4:w+2.4,step=o===0?23:o===1?17:14;
+    if(o===1&&l<60)continue;for(let k=step*.6;k<l;k+=step){const [x,z]=at(k,row),m=land36(x,z);if((o===0&&kind==='fanPalm'?false:m<1)||near(x,z,o===2?1.6:2)||!free(x,z,o===2?2.2:2.4)||blocks.some(q=>abs(x-q[0])<q[2]+2.2&&abs(z-q[1])<q[3]+2.2))continue;const [p,r]=size[kind];put(kind,x,z,kind==='fanPalm'?.78+fract36(a[0]*.37)*.2+D()*.12:p+D()*r*.6,1.5)}}}
+  // planters beside the benches
+  for(const [x,z,s] of walkProps)for(const j of [-1,0,1])plant('bush',x+(s===1?2.64:-2.64)+j*.63,z,.46+D()*.12,elev(x,z)+.62,(fract36(x*.31+z*.17)<.4?200:0)+D()*6);
+  // paved squares: trees in stone planters, in rows between the houses
+  {const tubs=new Map(),W=13;for(const [x0,x1,z0,z1] of [[40,1862,-1404,1404],[2484,6478,-1404,1404],[7284,10476,-1404,410]])for(let x=Math.ceil(x0/W)*W;x<x1;x+=W)for(let z=Math.ceil(z0/W)*W;z<z1;z+=W){
+    if(land36(x,z)!==-1||land36(x-3,z)>-1||land36(x+3,z)>-1||land36(x,z-3)>-1||land36(x,z+3)>-1||fract36(Math.floor(x/39)*.618+Math.floor(z/52)*.377)>.62||near(x,z,6)||!free(x,z,3.4))continue;const o=zone(x),r=nearest(x,z);if(r.dist>r.w+60&&D()<.4)continue;
+    const kind=o===2?'datePalm':fract36(Math.floor(x/110)*.37+Math.floor(z/110)*.73)<.5?'street':o?'jungleB':'cocoPalm',[a,b]=size[kind];mark(x,z,3);plant(kind,x,z,(a+D()*b*.6)*.92,elev(x,z)+.42);jungleTrunks.push([x,z,1.15]);
+    for(let j=0;j<4;j++){const c=(j+.5)*PI/2;plant('bush',x+.78*cos(c),z+.78*sin(c),.42+D()*.16,elev(x,z)+.46,(j%2?200:0)+D()*6)}
+    const k=Math.floor(x/260)+','+Math.floor(z/260);let l=tubs.get(k);if(!l)tubs.set(k,l=[]);l.push([x,z])}
+   for(const l of tubs.values()){let X=0,Z=0;for(const [x,z] of l){X+=x/l.length;Z+=z/l.length;const c=x>6900?0xd9cdb6:x>2000?0xa9a7a1:0xc3bcae;for(const s of [-1,1]){box(x+s*1.18,.22,z,.24,.56,2.6,c,35);box(x,.22,z+s*1.18,2.12,.56,.24,c,35)}box(x,.36,z,2.14,.12,2.14,0x3b2d22,35)}addTile(X,Z)}}}
+ // the jungle closes in on its roads: ferns and big leaves at the verge, tall trees right behind them
+ {const cell=new Set(),G=jungle,bad=(x,z,m)=>{const r=nearest(x,z);if(r.dist<r.w+m||jungleEdge(x,z)>186)return true;const u=(x-falls.p[0])*falls.u[0]+(z-falls.p[1])*falls.u[1],v=(x-falls.p[0])*falls.s[0]+(z-falls.p[1])*falls.s[1];return u>-2&&u<92&&abs(v)<24||indexSolid36.some(q=>hypot(x-q[0],z-q[1])<8)||KEEP36.some(q=>hypot(x-q[0],z-q[1])<9)};
+  for(const [x,z] of jungleTrunks)cell.add(Math.floor(x/5)+','+Math.floor(z/5));
+  for(const {points,w} of paths)for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(max(a[1],b[1])<1990||a[0]<3000||a[0]>6000)continue;const l=hypot(b[0]-a[0],b[1]-a[1]);if(l<.5)continue;const d=[(b[0]-a[0])/l,(b[1]-a[1])/l];
+   for(let k=D()*1.8;k<l;k+=1.9)for(const s of [-1,1]){const at=q=>[a[0]+d[0]*k-d[1]*s*q,a[1]+d[1]*k+d[0]*s*q],[x,z]=at(w+1.9+D()*D()*9);if(z<2010)continue;
+    if(!bad(x,z,1.7)){const v=D(),patch=fract36(Math.floor(x/30)*.371+Math.floor(z/30)*.617),q=(v+patch)%1;
+     if(q<.26)plant('fern',x,z,.9+D()*1.1);else if(q<.42)plant('calathea',x,z,.8+D()*.8);else if(q<.56)plant('anthurium',x,z,.8+D()*.9);else if(q<.70)plant('banana',x,z,.4+D()*.6);else if(q<.86)plant('bush',x,z,.7+D()*.7,null,D()<.4?200+D()*6:null);else plant('shrub',x,z,.8+D()*.7)}
+    if(D()<.17){const [u,t]=at(w+6.5+D()*8),c=Math.floor(u/5)+','+Math.floor(t/5);if(cell.has(c)||bad(u,t,5.2))continue;cell.add(c);const v=D();if(v<.36)plant('jungleB',u,t,.75+D()*.5);else if(v<.68)plant('jungleA',u,t,.7+D()*.5);else if(v<.86)plant('cocoPalm',u,t,.6+D()*.45);else{plant('banana',u,t,1+D()*.5);continue}jungleTrunks.push([u,t,v<.68?.7:.4])}}}}
 }else{let n=0;for(let i=0;i<9000&&n<1500;i++){const x=jungle.x0+fract36(i*.7548777)*2800,z=jungle.z0+fract36(i*.5698403)*1880;if(jungleEdge(x,z)>205)continue;const r=nearest(x,z);if(r.dist<r.w+4||r.dist>r.w+90)continue;trees.push([x,z]);n++}}
 for(const [x,z,r=.42] of jungleTrunks)indexSolid(x,z,r,r);
 for(const q of indexSolid36)indexSolid(...q);
@@ -8144,7 +8242,7 @@ function lightRig(){
  const index=!mode&&studio?3:lightIndex,g=rigs[index],p=skyProbe[g.k],F=pipe.F,e=g.el*PI/180,s=[cos(e)*sin(g.phi),sin(e),-cos(e)*cos(g.phi)];
  uni('sun',...s);uni('weather',+(index===0),+(index===1||index===2),+(index===2),0);
  const t=loadSky(g.k);if(t.tex&&rigSky!==g.k){rigSky=g.k;gl.activeTexture(gl.TEXTURE0+UNITS.skyMap);gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.activeTexture(gl.TEXTURE0)}
- if(rigNow!==g){rigNow=g;cascAt.forEach(c=>c.n=-1e9);pipe.cut()}
+ if(rigNow!==g){rigNow=g;for(const s of cascSet)s.at.forEach(c=>c.n=-1e9);pipe.cut()}
  pipe.put(3,...g.sun,g.glow);pipe.put(4,p.az-g.phi/(2*PI),g.sky,cos(g.phi),sin(g.phi));
  const ground=touring()?carY:0;pipe.put(5,g.fog[0],g.fog[1],-ground,g.fog[2]);pipe.put(6,...g.tint,g.cloud);
  const up=[0,1,2].map(c=>p.sh.reduce((a,q,i)=>a+q[c]*[.282095,.488603,0,0,0,0,-.315392,0,-.546274][i],0)*g.amb),al=[.2,.185,.16];
@@ -8155,16 +8253,19 @@ function lightRig(){
 }
 let probeAt=[0,0,0];
 // Three wide shadow maps around the car. The far ones are refreshed now and then.
-const farHalf=[165,620,2500],cascAt=farHalf.map(()=>({n:-1e9,x:0,z:0,y:0}));let farTex=null,farFb,sunCull=null,cascClock=0;
+const farHalf=[165,620,2500],cascSet=[0,1].map(()=>({at:farHalf.map(()=>({n:-1e9,x:0,z:0,y:0})),tex:null,fb:null,clock:0}));let cascAt=cascSet[0].at,farTex=null,farFb,sunCull=null,cascClock=0;
+let farLast=null;
 function farShadows(draw){
  if(compact||!mode||!touring()||!qualityIndex||rigNow?.sh===0){for(let i=0;i<3;i++)pipe?.put(i,0,0,0,0);return}
- if(!farTex){farTex=gl.createTexture();gl.activeTexture(gl.TEXTURE0+UNITS.farSun);gl.bindTexture(gl.TEXTURE_2D_ARRAY,farTex);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.DEPTH_COMPONENT24,2048,2048,3);
+ const set=cascSet[view36?.i===2?1:0];cascAt=set.at;farTex=set.tex;farFb=set.fb;
+ if(!farTex){farTex=set.tex=gl.createTexture();gl.activeTexture(gl.TEXTURE0+UNITS.farSun);gl.bindTexture(gl.TEXTURE_2D_ARRAY,farTex);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.DEPTH_COMPONENT24,2048,2048,3);
   for(const [k,v] of [[gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE],[gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);
-  farFb=farHalf.map((_,i)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,farTex,0,i);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);return f});gl.activeTexture(gl.TEXTURE0)}
- cascClock++;const sun=V.sun,u=unit(cross(sun,[0,1,0])),v=cross(u,sun);let done=false;
+  farFb=set.fb=farHalf.map((_,i)=>{const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,farTex,0,i);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);return f});gl.activeTexture(gl.TEXTURE0)}
+ if(farLast!==set){gl.activeTexture(gl.TEXTURE0+UNITS.farSun);gl.bindTexture(gl.TEXTURE_2D_ARRAY,farTex);gl.activeTexture(gl.TEXTURE0);farLast=set}
+ cascClock=++set.clock;const sun=V.sun,u=unit(cross(sun,[0,1,0])),v=cross(u,sun);let done=false;
  const fresh=cascAt.some(c=>c.n<0);
  for(let i=0;i<3;i++){
-  const c=cascAt[i],h=farHalf[i],moved=hypot(px-c.x,pz-c.z,carY-c.y),due=cascClock-c.n>=[2,40,240][i]||moved>h*.07;
+  const c=cascAt[i],h=farHalf[i],moved=hypot(px-c.x,pz-c.z,carY-c.y),due=cascClock-c.n>=[view36?3:2,40,240][i]||moved>h*.07;
   if(due&&(fresh||!done)){done=true;c.n=cascClock;const st=2*h/2048,w=[px,carY,pz],a=u.reduce((q,k,j)=>q+k*w[j],0),b=v.reduce((q,k,j)=>q+k*w[j],0);
    Object.assign(c,{x:px,y:carY,z:pz,a:Math.round(a/st)*st,b:Math.round(b/st)*st,d:w.reduce((q,k,j)=>q-k*sun[j],0)});
    c.off=[a-c.a,b-c.b];uni('sunBox',a-c.a,b-c.b,0,1/h);
@@ -8220,7 +8321,11 @@ if(!compact)(async()=>{
 let fw=0,fh=0;
 function finishFrame(){}
 const mbSpeed=v=>qualityIndex?clamp((abs(v)-6)/20)*.55:0;
-let scaleAuto=1,frameMs=16.7,lastScale=0;
+let scaleAuto=1,frameMs=16.7,lastScale=0,sharpRest=0;
+const cardTime=(()=>{const x=compact?null:gl.getExtension('EXT_disjoint_timer_query_webgl2');let q=null,open=false,n=0;
+ return {ms:0,begin(){if(!x||q||window.__timing||++n%5)return;q=gl.createQuery();gl.beginQuery(x.TIME_ELAPSED_EXT,q);open=true},
+  end(){if(open){gl.endQuery(x.TIME_ELAPSED_EXT);open=false;return}if(!q||!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))return;
+   if(!gl.getParameter(x.GPU_DISJOINT_EXT)){const v=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;if(v>.2&&v<200)this.ms=this.ms?this.ms+.3*(v-this.ms):v}gl.deleteQuery(q);q=null}}})();
 function pixelScale(){
  const pixels=innerWidth*innerHeight;
  const cap=(compact?[720000,1200000,1900000]:[2100000,3700000,8294400])[qualityIndex];
@@ -9030,7 +9135,7 @@ depthStorage(blankDepth,1);
 let parkedShadow=-1;
 function sunPass(draw){
  if(compact)return;
- let n=qualityIndex===2?3072:qualityIndex===1?2048:1024;
+ let n=qualityIndex===2&&!view36?3072:qualityIndex?2048:1024;
  if(!mode&&parkedShadow===model&&n===depthSize)return;
  parkedShadow=mode?-1:model;
  uni('sunBox',0,0,0,0);gl.bindFramebuffer(gl.FRAMEBUFFER,shadowTarget);
@@ -10521,6 +10626,7 @@ function driverUI(){
 #career .inks{display:flex;flex-wrap:wrap;gap:6px}#career .inks button{width:30px;height:30px;margin:0;padding:0;border-radius:50%;border:2px solid #ffffff3d;background:#27394b;color:#fff;font-size:15px;line-height:1}#career .tall{display:flex;gap:6px}#career .tall button{width:auto;margin:0;padding:9px 16px}#career .tall .on{background:#d2fc42;color:#0b1828}
 #hud.onfoot #dial,#hud.onfoot #hurt36{visibility:hidden}`;document.head.append(st);
  const tab=document.createElement('button');tab.setAttribute('role','tab');tab.dataset.t='driver';tab.textContent='My driver';tab.onclick=()=>careerTab('driver');$('careerTabs').children[0].after(tab);const sec=document.createElement('section');sec.id='tab-driver';sec.hidden=true;$('tab-mods').before(sec);if(compact)tab.hidden=true}
+{const draw=render;render=function(...a){cardTime.begin();draw(...a);cardTime.end()}}
 let last=0,save=0;
 window.addEventListener?.('error',e=>{
  if(e.filename?.includes('engine36.js'))boot.fail('Game interrupted. '+String(e.message||'Reload and try again.').slice(0,110))
@@ -10533,10 +10639,12 @@ function loop(ms){
  }
  let dt=min(.08,(ms-last)*.001);last=ms;
  if(mode&&!paused&&!shooting&&!atlas){
-  frameMs+=.046*(dt*1000-frameMs);
+  frameMs+=.046*(dt*1000-frameMs);if(split&&scaleAuto>1)scaleAuto=1;
   if(ms-lastScale>1900){
    if(frameMs>20.8)scaleAuto=max(compact?.65:.72,scaleAuto-.07);
-   else if(frameMs<17.45)scaleAuto=min(1,scaleAuto+.045);
+   else if(frameMs<17.45&&scaleAuto<1)scaleAuto=min(1,scaleAuto+.045);
+   else if(!compact&&!split&&qualityIndex===2&&cardTime.ms){const room=clamp(frameMs*.62,4.5,10.5);
+    if(cardTime.ms>room&&scaleAuto>1){scaleAuto=max(1,scaleAuto-.1);sharpRest=ms+15000}else if(cardTime.ms<room*.78&&scaleAuto>=1&&scaleAuto<1.29&&ms>sharpRest)scaleAuto=min(1.3,scaleAuto+.1)}
    lastScale=ms
   }
  }controls();sampleMouse(dt);

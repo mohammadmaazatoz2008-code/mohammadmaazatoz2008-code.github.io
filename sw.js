@@ -1,5 +1,5 @@
 // Each published build gets a distinct, complete set of offline assets.
-const prefix='street-rush-shell-',version=prefix+'6dd81397a6a6af19';
+const prefix='street-rush-shell-',version=prefix+'2349529f3e4a809d';
 const assets=['/','/pad36.js','/style36.css','/pacific.jpg','/coast.jpg','/engine36.js','/sound36.js','/manifest.webmanifest','/rush-192.png','/rush-512.png','/rush-mask.png','/rush-ios.png','/ranges.jpg','/ranges.bin'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(version);
