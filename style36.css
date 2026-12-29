@@ -131,7 +131,7 @@ footer{bottom:max(4%,var(--safeB))}
 @media(max-width:900px) and (min-aspect-ratio:1/1){#input{display:none}#garage footer{justify-content:flex-end}}
 #launch{position:fixed;inset:0;overflow:auto;z-index:24;background:#09111f;color:white;isolation:isolate}
 #launch::before,#launch::after{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none}
-#launch::before{background:url(/pacific.jpg) center 46% / cover no-repeat}
+#launch::before{background:url(/aura.jpg) 60% 60% / cover no-repeat}
 #launch::after{background:linear-gradient(90deg,#030816ed 0,#0711279c 27%,transparent 60%),linear-gradient(0deg,#030916cd,transparent 42%)}
 #launch[hidden],#launch [hidden]{display:none}
 #launch .port{min-height:100%;display:flex;flex-direction:column;padding:max(6vh,var(--safeT)) max(5vw,calc(12px + var(--safeR))) max(3vh,var(--safeB)) max(5vw,calc(12px + var(--safeL)))}
@@ -146,8 +146,8 @@ footer{bottom:max(4%,var(--safeB))}
 #progress>div{background:var(--lime);height:100%;width:6%;transition:width .25s}
 #launch.failed #stage{padding:12px;line-height:1.4;background:#09111fec;border-left:2px solid var(--lime);overflow-wrap:anywhere}
 @media(max-aspect-ratio:1/1){
- #launch::before{background-size:auto 72%;background-position:50% 33%}
- #launch::after{background:linear-gradient(#040914 0%,#040914ea 9%,#04091455 28%,transparent 44%,#04091419 55%,#040914f2 73%,#040914 92%)}
+ #launch::before{background-size:auto 56%;background-position:88% 30%}
+ #launch::after{background:linear-gradient(#040914 0%,#040914 13.5%,#04091499 22%,transparent 40%,transparent 52%,#040914 68%)}
  #launch h1{font-size:min(16vw,9vh);margin:3.6vh 0 10vh .2em}
  .srActions{width:100%;gap:11px}
  #launch button{min-height:50px;font-size:14px}

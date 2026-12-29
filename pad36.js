@@ -9,8 +9,8 @@
  const refresh=()=>{
   install.textContent=added?'App info':'Install app';
   el('installConfirm').hidden=added||!request;
-  el('installGuide').textContent=added?'Launch Street Rush from its app icon. Open it once online on this device to save the game for offline play.':
-   request?'Choose Install to give Street Rush its own icon and game window.':
+  el('installGuide').textContent=added?'Launch Aura World from its app icon. Open it once online on this device to save the game for offline play.':
+   request?'Choose Install to give Aura World its own icon and game window.':
    isIOS?'Open this link in Safari. Tap Share, then More if needed, and select Add to Home Screen. Turn on Open as Web App if shown, then tap Add. Launch the icon once while online.':
    android?'Open in Chrome. Tap the ⋮ menu and choose Install and create shortcut or Add to Home screen, then Install.':
    'In Chrome, choose ⋮, then Cast, save, and share, then Install page as app. In Edge, look for Install in the address bar or the Apps menu.';
@@ -90,6 +90,7 @@
   installLabels()
  };
  window.rushBoot={compact,
+  website:true,leaveOut:[9,12], // publish/build-public.js changes this line: the public website leaves out some cars (by number)
   progress(label,percent){stage.textContent=label;bar.firstElementChild.style.width=percent+'%';return new Promise(done=>setTimeout(done,18))},
   fail:showFailure,
   ready(){if(!screen.classList.contains('failed'))screen.hidden=true}
@@ -101,7 +102,7 @@
   stage.textContent='Opening the garage…';
   const script=document.createElement('script');script.src='/engine36.js';
   script.onerror=()=>showFailure('The game files could not load. Connect to the internet and try again.');
-  script.onload=()=>{if(!window.rushEngineStarted)showFailure('This browser could not start Street Rush. Open this link in the latest version of Safari.')};
+  script.onload=()=>{if(!window.rushEngineStarted)showFailure('This browser could not start Aura World. Open this link in the latest version of Safari.')};
   document.body.appendChild(script)
  };
  readyLabel();installLabels();
@@ -208,7 +209,7 @@
  const notice=el('screenHint');
  let hideTimer,clean=false;
  function showHint(){
-  notice.textContent=isIOS?'In Safari, tap the Page Menu near the address bar, then More (…) → Hide Toolbar. Or open Street Rush from your Home Screen.':'Open Street Rush from your Home Screen for a view without the browser bar.';
+  notice.textContent=isIOS?'In Safari, tap the Page Menu near the address bar, then More (…) → Hide Toolbar. Or open Aura World from your Home Screen.':'Open Aura World from your Home Screen for a view without the browser bar.';
   notice.hidden=false;clearTimeout(hideTimer);hideTimer=setTimeout(()=>notice.hidden=true,6800)
  }
  notice.onclick=()=>notice.hidden=true;
