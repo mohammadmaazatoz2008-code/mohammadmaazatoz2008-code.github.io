@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check f2ccf56e05ab6f8c
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 14432aa358d76be4
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -50485,9 +50485,31 @@ function closeOnlineLobby() {
 	dragAndKart$.roomGeneration++;
 	dragAndKart$.onlineRoom = null;
 	dragAndKart$.roomPolling = false;
+	duelClose();
 	$("onlineLobby").hidden = true;
 }
+let byServer = false;
 async function roomAPI(data) {
+	const sent0 = Date.now(), server = !boot.website, direct = async () => {
+		const b = await duelCall(data);
+		byServer = false;
+		return {
+			...b,
+			latency: Date.now() - sent0,
+			offset: b.now - (sent0 + Date.now()) / 2
+		};
+	};
+	if (data.op === "sync") return byServer ? askServer$1(data) : direct();
+	if (!canDirect()) return askServer$1(data);
+	if (data.op === "create") return direct().catch((e) => {
+		if (server) return askServer$1(data).catch(() => {
+			throw e;
+		});
+		throw e;
+	});
+	return server ? askServer$1(data).catch(direct) : direct();
+}
+async function askServer$1(data) {
 	let sent = Date.now(), res = await fetch("/api/race", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -50496,6 +50518,7 @@ async function roomAPI(data) {
 	});
 	let b = await res.json();
 	if (!res.ok) throw Error(b.error || "Room request failed");
+	byServer = true;
 	return {
 		...b,
 		latency: Date.now() - sent,
@@ -50542,7 +50565,10 @@ function copyRoom() {
 	}
 }
 async function pollRoom(gen) {
-	if (gen !== roomGeneration || !onlineRoom) return;
+	if (gen !== roomGeneration || !onlineRoom) {
+		if (!onlineRoom) duelClose();
+		return;
+	}
 	let o = onlineRoom, local = race?.kind === "online" ? race.p[race.local] : null;
 	try {
 		let state = local ? {
@@ -57929,23 +57955,23 @@ function render(time) {
 }
 
 // src/play/room-host.js
-const MAX = 8, num = (v, lo, hi, d = 0) => typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, int = (v, lo, hi, d = 0) => Math.round(num(v, lo, hi, d));
+const MAX = 8, num$1 = (v, lo, hi, d = 0) => typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, int$1 = (v, lo, hi, d = 0) => Math.round(num$1(v, lo, hi, d));
 const cleanName = (s) => String(s ?? "").normalize("NFC").replace(/[^\p{L}\p{N} _\-.]/gu, "").trim().slice(0, 14) || "Driver";
 const carOf = (c) => c && typeof c === "object" ? {
-	model: int(c.model, 0, 9999),
-	paint: int(c.paint, 0, 999),
+	model: int$1(c.model, 0, 9999),
+	paint: int$1(c.paint, 0, 999),
 	mods: Object.fromEntries([
 		"spoiler",
 		"rims",
 		"tires",
 		"aero"
-	].map((k) => [k, int(c.mods?.[k], 0, 2)]))
+	].map((k) => [k, int$1(c.mods?.[k], 0, 2)]))
 } : {
 	model: 3,
 	paint: 0,
 	mods: {}
 };
-function makeRoom() {
+function makeRoom(code = "") {
 	const all = new Map();
 	let nextId = 1, race = null, ai = null, lastOut = 0, open = true;
 	const cast = (o, skip) => {
@@ -57990,9 +58016,13 @@ function makeRoom() {
 	const timer = setInterval(flush, 50);
 	const talk = (p, m) => {
 		const T = Date.now(), inside = all.has(p.id);
+		p.left = Math.min(90, p.left + (T - p.filled) * .06);
+		p.filled = T;
+		if (p.left < 1) return;
+		p.left--;
 		if (m.t === "ping") return p.send(JSON.stringify({
 			t: "pong",
-			c: num(m.c, 0, 1e15),
+			c: num$1(m.c, 0, 1e15),
 			now: T
 		}));
 		if (m.t === "enter" || m.t === "create") {
@@ -58007,7 +58037,7 @@ function makeRoom() {
 			all.set(p.id, p);
 			p.send(JSON.stringify({
 				t: "room",
-				code: "",
+				code,
 				id: p.id,
 				host: 1,
 				now: T,
@@ -58030,7 +58060,7 @@ function makeRoom() {
 				}, p.id);
 			case "s":
 				if (Array.isArray(m.d) && m.d.length <= 16) {
-					p.pose = m.d.map((v) => num(v, -1e14, 1e14));
+					p.pose = m.d.map((v) => num$1(v, -1e14, 1e14));
 					p.fresh = true;
 					flush();
 				}
@@ -58054,9 +58084,9 @@ function makeRoom() {
 				}
 				race = {
 					id: Math.floor(Math.random() * 4294967296).toString(16).padStart(8, "0"),
-					track: String(m.track || ""),
-					laps: int(m.laps, 1, 30, 3),
-					bots: int(m.bots, 0, 7),
+					track: String(m.track || "").replace(/[^a-z0-9_-]/gi, "").slice(0, 24),
+					laps: int$1(m.laps, 1, 30, 3),
+					bots: int$1(m.bots, 0, 7),
 					startAt: T + 14e3,
 					grid,
 					done: []
@@ -58071,8 +58101,8 @@ function makeRoom() {
 				if (!race || m.race !== race.id || !race.grid.includes(p.id) || race.done.some((d) => d.id === p.id) || T < race.startAt) return;
 				race.done.push({
 					id: p.id,
-					ms: int(m.ms, 0, 36e5),
-					best: int(m.best, 0, 36e5),
+					ms: int$1(m.ms, 0, 36e5),
+					best: int$1(m.best, 0, 36e5),
 					out: !!m.out
 				});
 				cast({
@@ -58100,6 +58130,8 @@ function makeRoom() {
 				id: nextId++,
 				send,
 				gone,
+				left: 80,
+				filled: Date.now(),
 				name: "Driver",
 				car: null,
 				pose: null,
@@ -58140,10 +58172,10 @@ function makeRoom() {
 // src/play/friend-links.js
 const PREFIX = "auraworld-", MOST = 30, digits = (s) => String(s ?? "").replace(/\D/g, ""), real = (u) => /^[1-9]\d{9}$/.test(u);
 const pretty = (u) => u.slice(0, 3) + " " + u.slice(3, 6) + " " + u.slice(6);
-const random = (n) => [...window.crypto.getRandomValues(new Uint8Array(n))];
-const secret = () => random(16).map((b) => b.toString(16).padStart(2, "0")).join(""), hex = (s, n = 32) => typeof s === "string" && s.length === n && /^[0-9a-f]+$/.test(s);
+const random$1 = (n) => [...window.crypto.getRandomValues(new Uint8Array(n))];
+const secret = () => random$1(16).map((b) => b.toString(16).padStart(2, "0")).join(""), hex = (s, n = 32) => typeof s === "string" && s.length === n && /^[0-9a-f]+$/.test(s);
 const newUid = () => {
-	const b = random(10);
+	const b = random$1(10);
 	return String(b[0] % 9 + 1) + b.slice(1).map((v) => v % 10).join("");
 };
 const sha = (() => {
@@ -58236,7 +58268,7 @@ const save$1 = () => {
 		});
 	} catch {}
 };
-const friend = (u) => me.list.find((f) => f.uid === u), waiting = (u) => me.sent.find((f) => f.uid === u), proof = (f, nonce, from) => sha((me.uid < f.uid ? f.mine + f.theirs : f.theirs + f.mine) + "|" + nonce + "|" + from);
+const friend = (u) => me.list.find((f) => f.uid === u), waiting$1 = (u) => me.sent.find((f) => f.uid === u), proof = (f, nonce, from) => sha((me.uid < f.uid ? f.mine + f.theirs : f.theirs + f.mine) + "|" + nonce + "|" + from);
 const asks = new Map(), invites = new Map(), links = new Map(), stuck = new Set();
 let peer = null, line = "off", retry = 0, note = "", tries = 0;
 let library = null;
@@ -58350,7 +58382,7 @@ function newLink(c, mineFirst) {
 	if (!real(u) || u === me.uid) return c.close();
 	const old = links.get(u);
 	if (old && !mineFirst && old.mineFirst && !old.open && me.uid < u) return c.close();
-	if (!friend(u) && !waiting(u) && !old && [...links.values()].filter((l) => !friend(l.u)).length >= 12) return c.close();
+	if (!friend(u) && !waiting$1(u) && !old && [...links.values()].filter((l) => !friend(l.u)).length >= 12) return c.close();
 	if (old) drop(old);
 	const l = {
 		u,
@@ -58375,7 +58407,7 @@ function newLink(c, mineFirst) {
 			name: myName,
 			nonce: l.nonce
 		});
-		const s = waiting(u);
+		const s = waiting$1(u);
 		if (s) tell(l, {
 			k: "ask",
 			name: myName,
@@ -58450,7 +58482,7 @@ function heard(l, m) {
 				k: "proof",
 				v: proof(f, m.nonce, me.uid)
 			});
-			else if (!waiting(u)) tell(l, { k: "who" });
+			else if (!waiting$1(u)) tell(l, { k: "who" });
 			return;
 		case "proof":
 			if (f && m.v === proof(f, l.nonce, u)) {
@@ -58478,7 +58510,7 @@ function heard(l, m) {
 			return;
 		case "ask": {
 			if (!hex(m.half)) return;
-			const name = cleanName(m.name), s = waiting(u);
+			const name = cleanName(m.name), s = waiting$1(u);
 			if (f && f.theirs === m.half) {
 				tell(l, {
 					k: "yes",
@@ -58505,12 +58537,12 @@ function heard(l, m) {
 			return draw();
 		}
 		case "yes": {
-			const s = waiting(u);
+			const s = waiting$1(u);
 			if (s && hex(m.half)) befriend(u, cleanName(m.name), s.mine, m.half);
 			return;
 		}
 		case "no":
-			if (waiting(u)) {
+			if (waiting$1(u)) {
 				me.sent = me.sent.filter((q) => q.uid !== u);
 				save$1();
 				note = "Player " + pretty(u) + " did not accept your request.";
@@ -58557,7 +58589,7 @@ setInterval(() => {
 			stuck.add(l.u);
 			drop(l);
 		} else if (l.open && T - l.heard > 18e3) drop(l);
-		else if (l.open && !l.ok && !asks.has(l.u) && !waiting(l.u) && !friend(l.u) && T - l.born > 12e3) drop(l);
+		else if (l.open && !l.ok && !asks.has(l.u) && !waiting$1(l.u) && !friend(l.u) && T - l.born > 12e3) drop(l);
 		else tell(l, { k: "p" });
 	}
 	for (const [u, i] of invites) if (T - i.at > 6e4) {
@@ -58711,7 +58743,7 @@ function friendAsk(again) {
 	else {
 		note = "";
 		me.list = me.list.filter((f) => f.uid !== u);
-		if (!waiting(u)) me.sent.push({
+		if (!waiting$1(u)) me.sent.push({
 			uid: u,
 			mine: secret()
 		});
@@ -58722,7 +58754,7 @@ function friendAsk(again) {
 			tell(l, {
 				k: "ask",
 				name: myName,
-				half: waiting(u).mine
+				half: waiting$1(u).mine
 			});
 		} else call(u);
 		if ($("netUid")) $("netUid").value = "";
@@ -58828,6 +58860,505 @@ queueMicrotask(() => {
 	if (me.uid && myName) setTimeout(connect, 1500);
 });
 
+// src/play/direct-link.js
+const MEET = "wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4", ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+const VERSION = 1, LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", place = (kind, code) => "aura-world-" + kind + "-" + code.toLowerCase();
+const random = (n) => {
+	const b = crypto.getRandomValues(new Uint8Array(n));
+	let s = "";
+	for (const q of b) s += LETTERS[q % LETTERS.length];
+	return s;
+};
+const newCode = () => random(5);
+const canDirect = () => typeof RTCPeerConnection === "function" && typeof WebSocket === "function";
+const say = {
+	meet: "The meeting point cannot be reached. Check your internet connection and try again.",
+	gone: "That room was not found. Check the code, and ask your friend to keep the game open.",
+	blocked: "Your two networks do not allow a direct connection. Try another Wi-Fi or a phone hotspot, on either side.",
+	old: "One of you has an older version of the game. Both reload the page, then try again."
+};
+var Meeting = class {
+	constructor(id, on) {
+		this.id = id;
+		this.on = on;
+		this.token = random(12);
+		this.tries = 0;
+	}
+	open() {
+		return new Promise((yes, no) => {
+			let settled = false;
+			const ws = this.ws = new WebSocket(MEET + "&id=" + this.id + "&token=" + this.token), fail = (e) => {
+				if (!settled) {
+					settled = true;
+					clearTimeout(slow);
+					try {
+						ws.close();
+					} catch {}
+					no(Error(e));
+				}
+			}, slow = setTimeout(() => fail("meet"), 9e3);
+			ws.onmessage = (e) => {
+				let m;
+				try {
+					m = JSON.parse(e.data);
+				} catch {
+					return;
+				}
+				if (m.type === "OPEN") {
+					settled = true;
+					clearTimeout(slow);
+					this.tries = 0;
+					clearInterval(this.beat);
+					this.beat = setInterval(() => this.send({ type: "HEARTBEAT" }), 5e3);
+					yes();
+				} else if (m.type === "ID-TAKEN") fail("taken");
+				else if (m.type === "ERROR") fail("meet");
+				else if (!this.closed) this.on(m);
+			};
+			ws.onerror = () => fail("meet");
+			ws.onclose = () => {
+				fail("meet");
+				if (this.ws !== ws) return;
+				clearInterval(this.beat);
+				if (!this.closed && this.keep) setTimeout(() => {
+					if (!this.closed) this.open().catch(() => {});
+				}, Math.min(2e4, 1500 * 2 ** this.tries++));
+			};
+		});
+	}
+	send(o) {
+		if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(o));
+	}
+	close() {
+		this.closed = true;
+		clearInterval(this.beat);
+		const ws = this.ws;
+		this.ws = null;
+		try {
+			ws?.close();
+		} catch {}
+	}
+};
+var Wire = class {
+	constructor(tell, line = "dc_" + random(12).toLowerCase()) {
+		this.line = line;
+		this.early = [];
+		this.lanes = {};
+		this.pc = new RTCPeerConnection({ iceServers: ICE });
+		this.pc.onicecandidate = (e) => {
+			if (e.candidate) tell("CANDIDATE", {
+				candidate: e.candidate.toJSON(),
+				type: "data",
+				connectionId: line
+			});
+		};
+		this.pc.onconnectionstatechange = () => {
+			const s = this.pc.connectionState;
+			if (s === "failed" || s === "closed") this.end();
+		};
+		for (const [name, id, how] of [[
+			"sure",
+			1,
+			{}
+		], [
+			"fast",
+			2,
+			{
+				ordered: false,
+				maxRetransmits: 0
+			}
+		]]) {
+			const c = this.lanes[name] = this.pc.createDataChannel(name, {
+				negotiated: true,
+				id,
+				...how
+			});
+			c.onopen = () => {
+				if (!this.live && this.lanes.sure?.readyState === "open" && this.lanes.fast?.readyState === "open") {
+					this.live = true;
+					this.onopen?.();
+				}
+			};
+			c.onmessage = (e) => {
+				if (typeof e.data !== "string" || e.data.length > 4096 * 4) return;
+				this.heard = Date.now();
+				let m;
+				try {
+					m = JSON.parse(e.data);
+				} catch {
+					return;
+				}
+				if (m && typeof m === "object") this.onmessage?.(m);
+			};
+			c.onclose = () => this.end();
+		}
+	}
+	async offer() {
+		await this.pc.setLocalDescription(await this.pc.createOffer());
+		return this.pc.localDescription.toJSON();
+	}
+	async take(sdp) {
+		await this.pc.setRemoteDescription(sdp);
+		for (const c of this.early.splice(0)) this.route(c);
+		if (sdp.type === "offer") {
+			await this.pc.setLocalDescription(await this.pc.createAnswer());
+			return this.pc.localDescription.toJSON();
+		}
+	}
+	route(c) {
+		if (!this.pc.remoteDescription) this.early.length < 40 && this.early.push(c);
+		else this.pc.addIceCandidate(c).catch(() => {});
+	}
+	send(text) {
+		if (typeof text !== "string") text = JSON.stringify(text);
+		const fast = /^\{"t":"(s|ai|ping|pong)"/.test(text), c = this.lanes[fast ? "fast" : "sure"];
+		if (c.readyState !== "open" || fast && c.bufferedAmount > 65536) return;
+		try {
+			c.send(text);
+		} catch {}
+	}
+	end() {
+		if (this.ended) return;
+		this.ended = true;
+		try {
+			this.pc.close();
+		} catch {}
+		this.onclose?.();
+	}
+};
+const num = (v, lo, hi, d = 0) => typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, int = (v, lo, hi, d = 0) => Math.round(num(v, lo, hi, d));
+async function openPlace(kind, code, welcome) {
+	const wires = new Map(), meeting = new Meeting(place(kind, code), async (m) => {
+		const from = m.src, p = m.payload;
+		if (typeof from !== "string" || !p) return;
+		if (m.type === "CANDIDATE") {
+			if (p.candidate) wires.get(from)?.route(p.candidate);
+			return;
+		}
+		if (m.type !== "OFFER" || wires.has(from) || wires.size > 40) return;
+		const wire = new Wire((type, payload) => meeting.send({
+			type,
+			dst: from,
+			payload
+		}), String(p.connectionId || "").slice(0, 40)), slow = setTimeout(() => wire.live || wire.end(), 25e3);
+		wires.set(from, wire);
+		wire.onopen = () => {
+			clearTimeout(slow);
+			welcome(wire);
+		};
+		wire.onclose = () => {
+			clearTimeout(slow);
+			wires.delete(from);
+		};
+		try {
+			const sdp = await wire.take(p.sdp);
+			meeting.send({
+				type: "ANSWER",
+				dst: from,
+				payload: {
+					sdp,
+					type: "data",
+					connectionId: wire.line
+				}
+			});
+		} catch {
+			wire.end();
+		}
+	});
+	await meeting.open();
+	meeting.keep = true;
+	return { close() {
+		meeting.close();
+		for (const w of [...wires.values()]) w.end();
+	} };
+}
+async function findPlace(kind, code, given) {
+	let wire, meeting;
+	const id = place("guest", random(14));
+	try {
+		return await new Promise((yes, no) => {
+			let answered = false;
+			const fail = (k) => no(Error(say[k] || k)), slow = setTimeout(() => fail(answered ? "blocked" : "gone"), 24e3);
+			if (given) given.stop = () => fail("stopped");
+			meeting = new Meeting(id, (m) => {
+				const p = m.payload;
+				if (m.type === "EXPIRE" || m.type === "LEAVE") {
+					if (!answered) fail("gone");
+				} else if (m.type === "CANDIDATE") {
+					if (p?.candidate) wire?.route(p.candidate);
+				} else if (m.type === "ANSWER" && !answered) {
+					answered = true;
+					wire.take(p?.sdp).catch(() => fail("blocked"));
+				}
+			});
+			meeting.open().then(async () => {
+				const dst = place(kind, code), mine = [];
+				let told = false;
+				wire = new Wire((type, payload) => {
+					const m = {
+						type,
+						dst,
+						payload
+					};
+					told ? meeting.send(m) : mine.push(m);
+				});
+				wire.onopen = () => {
+					clearTimeout(slow);
+					yes(wire);
+				};
+				wire.onclose = () => fail("blocked");
+				const sdp = await wire.offer();
+				meeting.send({
+					type: "OFFER",
+					dst,
+					payload: {
+						sdp,
+						type: "data",
+						connectionId: wire.line,
+						label: wire.line,
+						reliable: true,
+						serialization: "json"
+					}
+				});
+				told = true;
+				for (const m of mine) meeting.send(m);
+			}).catch(() => fail("meet"));
+		});
+	} catch (e) {
+		if (wire) {
+			wire.onclose = null;
+			wire.end();
+		}
+		throw e;
+	} finally {
+		meeting?.close();
+	}
+}
+var DirectSocket = class {
+	constructor(first) {
+		this.bye = () => this.shut();
+		addEventListener("pagehide", this.bye);
+		this.readyState = 0;
+		this.first = first;
+		queueMicrotask(() => this.start());
+	}
+	async start() {
+		try {
+			if (this.first.t === "create") await this.host();
+			else await this.guest();
+		} catch (e) {
+			if (this.readyState === 3) return;
+			this.fault = e.message === "taken" ? "taken" : "";
+			this.got({
+				t: "error",
+				text: say[e.message] || e.message
+			});
+			this.shut();
+			return;
+		}
+	}
+	got(m) {
+		this.raw(JSON.stringify(m));
+	}
+	raw(data) {
+		if (this.readyState !== 3) this.onmessage?.({ data });
+	}
+	async host() {
+		let code = this.first.code || newCode();
+		for (let i = 0;; i++) {
+			try {
+				this.place = await openPlace("room", code, (w) => this.welcome(w));
+				break;
+			} catch (e) {
+				if (this.first.code || e.message !== "taken" || i > 3) throw e;
+				code = newCode();
+			}
+		}
+		if (this.readyState === 3) return this.place.close();
+		this.room = makeRoom(code);
+		this.seat = this.room.member((text) => queueMicrotask(() => this.raw(text)), () => {});
+		this.readyState = 1;
+		this.seat.got(JSON.stringify({
+			...this.first,
+			t: "create"
+		}));
+		this.onopen?.();
+	}
+	welcome(wire) {
+		if (!this.room || this.readyState !== 1) return wire.end();
+		const seat = this.room.member((text) => wire.send(text), () => wire.send({ t: "close" })), done = wire.onclose, watch = setInterval(() => {
+			if (Date.now() - wire.heard > 2e4) wire.end();
+		}, 4e3);
+		let known = false;
+		wire.heard = Date.now();
+		wire.onmessage = (m) => {
+			if (m.t === "enter") {
+				if (m.v !== VERSION) return wire.send({
+					t: "error",
+					text: say.old
+				});
+				known = true;
+			}
+			if (known) seat.got(JSON.stringify(m));
+		};
+		wire.onclose = () => {
+			clearInterval(watch);
+			done?.();
+			seat.leave();
+		};
+	}
+	async guest() {
+		const wire = this.wire = await findPlace("room", this.first.code, this);
+		if (this.readyState === 3) return wire.end();
+		wire.heard = Date.now();
+		wire.onmessage = (m) => {
+			if (m.t === "close") wire.end();
+			else this.got(m);
+		};
+		wire.onclose = () => this.shut();
+		this.readyState = 1;
+		this.onopen?.();
+		wire.send({
+			...this.first,
+			v: VERSION
+		});
+		this.watch = setInterval(() => {
+			if (Date.now() - wire.heard > 15e3) wire.end();
+		}, 3e3);
+	}
+	send(text) {
+		if (this.readyState !== 1) return;
+		if (/^\{"t":"(create|enter)"/.test(text)) return;
+		this.seat ? this.seat.got(text) : this.wire.send(text);
+	}
+	shut() {
+		if (this.readyState === 3) return;
+		this.readyState = 3;
+		removeEventListener("pagehide", this.bye);
+		clearInterval(this.watch);
+		this.stop?.();
+		this.room?.close();
+		const w = this.wire, p = this.place;
+		setTimeout(() => {
+			w?.end();
+			p?.close();
+		}, this.room ? 120 : 0);
+		this.onclose?.();
+	}
+	close() {
+		this.shut();
+	}
+};
+const duels = {
+	host: null,
+	guest: null
+};
+let asked = 0;
+const waiting = new Map();
+function duelClose() {
+	duels.host?.place.close();
+	const g = duels.guest;
+	duels.host = duels.guest = null;
+	g?.end();
+	for (const w of waiting.values()) w.no(Error("The connection was lost."));
+	waiting.clear();
+}
+function duelAnswer(room, seat, m) {
+	const p = room.players[seat], s = m.state;
+	if (s && typeof s === "object") p.state = {
+		s: num(s.s, -100, 1e5),
+		v: num(s.v, -50, 400),
+		g: int(s.g, -1, 12),
+		finish: s.finish == null ? s.finish ?? null : num(s.finish, 0, 1e5),
+		good: s.good === undefined ? undefined : int(+s.good, 0, 99)
+	};
+	return {
+		code: room.code,
+		token: "direct",
+		seat,
+		startAt: room.startAt,
+		players: room.players.map((q) => ({
+			model: q.model,
+			paint: q.paint,
+			state: q.state
+		})),
+		now: Date.now()
+	};
+}
+const seatOf = (m) => ({
+	model: int(m.model, 0, 9999),
+	paint: int(m.paint, 0, 999),
+	state: null
+});
+async function duelCall(m) {
+	if (m.op === "create") {
+		duelClose();
+		const room = {
+			code: newCode(),
+			players: [seatOf(m)],
+			startAt: 0
+		};
+		try {
+			room.place = await openPlace("duel", room.code, (wire) => {
+				wire.onmessage = (q) => {
+					if (q.t !== "ask") return;
+					if (q.d?.op === "join" && !wire.seat) {
+						if (room.players.length > 1) return wire.send({
+							t: "answer",
+							n: q.n,
+							error: "That room is full."
+						});
+						wire.seat = 1;
+						room.players.push(seatOf(q.d));
+						room.startAt = Date.now() + 7e3;
+					}
+					wire.send(wire.seat ? {
+						t: "answer",
+						n: q.n,
+						d: duelAnswer(room, 1, q.d || {})
+					} : {
+						t: "answer",
+						n: q.n,
+						error: "This seat is no longer valid."
+					});
+				};
+			});
+		} catch (e) {
+			throw Error(say[e.message] || e.message);
+		}
+		duels.host = room;
+		return duelAnswer(room, 0, {});
+	}
+	if (m.op === "join") {
+		duelClose();
+		const wire = duels.guest = await findPlace("duel", String(m.code || ""));
+		wire.onmessage = (q) => {
+			const w = waiting.get(q.n);
+			if (!w || q.t !== "answer") return;
+			waiting.delete(q.n);
+			q.error ? w.no(Error(String(q.error).slice(0, 120))) : w.yes(q.d);
+		};
+	}
+	if (duels.host) return duelAnswer(duels.host, 0, m);
+	if (!duels.guest || duels.guest.ended) throw Error("The connection was lost.");
+	return new Promise((yes, no) => {
+		const n = ++asked;
+		waiting.set(n, {
+			yes,
+			no
+		});
+		duels.guest.send({
+			t: "ask",
+			n,
+			d: m
+		});
+		setTimeout(() => {
+			if (waiting.delete(n)) no(Error("No answer."));
+		}, 6e3);
+	});
+}
+addEventListener("pagehide", () => duelClose());
+
 // src/play/friends.js
 const friends$ = {
 	get myName() {
@@ -58873,19 +59404,74 @@ const netCar = () => ({
 function netSend(o) {
 	if (net.ws?.readyState === 1) net.ws.send(JSON.stringify(o));
 }
-const openPipe = (pipe, how) => netOpen({
-	t: how,
-	name: myName || "Driver",
-	car: netCar()
-}, pipe);
-function netOpen(first, pipe) {
+const PUBLIC = "https://mohammadmaazatoz2008-code.github.io";
+const askServer = () => boot.website ? Promise.resolve({}) : fetch("/api/net", { cache: "no-store" }).then((r) => r.ok ? r.json() : {}).catch(() => ({}));
+const openPipe = (pipe, how) => {
 	netDrop();
+	net.turn = (net.turn || 0) + 1;
 	net.state = "joining";
 	net.text = "Connecting…";
 	friendsUI();
-	let ws = pipe;
-	if (!ws) try {
-		ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/play");
+	netDial({
+		t: how,
+		name: myName || "Driver",
+		car: netCar()
+	}, [pipe]);
+};
+async function netOpen(first) {
+	netDrop();
+	net.state = "joining";
+	net.text = first.t === "create" ? "Making your room…" : "Looking for the room…";
+	friendsUI();
+	const turn = net.turn = (net.turn || 0) + 1;
+	const i = await askServer();
+	if (net.turn !== turn) return;
+	net.info = i;
+	const direct = canDirect(), server = !!i.rooms;
+	if (!direct && !server) {
+		net.state = "off";
+		net.text = noServer;
+		friendsUI();
+		return;
+	}
+	const ways = !direct ? ["server"] : !server ? ["direct"] : first.t === "create" ? ["direct", "server"] : ["server", "direct"];
+	netDial(first, ways);
+}
+function netStay(code, rank) {
+	const turn = net.turn = (net.turn || 0) + 1, until = performance.now() + 9e4;
+	let tries = 0;
+	net.state = "joining";
+	net.wantCode = code;
+	net.text = "The host left. Keeping the room open…";
+	message("HOST LEFT · KEEPING THE ROOM OPEN");
+	friendsUI();
+	const next = (again) => {
+		if (net.turn !== turn) return;
+		if (performance.now() > until) {
+			net.state = "off";
+			net.text = "The connection was lost. Join the room again.";
+			message("ONLINE CONNECTION LOST");
+			friendsUI();
+			return;
+		}
+		const make = tries >= rank && !again;
+		tries++;
+		net.state = "joining";
+		net.text = "The host left. Keeping the room open…";
+		netDial({
+			t: make ? "create" : "enter",
+			code,
+			name: myName || "Driver",
+			car: netCar()
+		}, ["direct"], (fault) => setTimeout(() => next(fault === "taken"), 700));
+	};
+	setTimeout(() => next(false), 500 + rank * 1500);
+}
+function netDial(first, ways, failed) {
+	let ws;
+	const [way, ...more] = ways;
+	try {
+		ws = typeof way === "object" ? way : way === "direct" ? new DirectSocket(first) : new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/play");
 	} catch {
 		net.state = "off";
 		net.text = noServer;
@@ -58894,6 +59480,8 @@ function netOpen(first, pipe) {
 	}
 	net.ws = ws;
 	net.best = 1e9;
+	net.way = way;
+	let trouble = "";
 	ws.onopen = () => {
 		for (let i = 0; i < 5; i++) setTimeout(() => netSend({
 			t: "ping",
@@ -58909,18 +59497,45 @@ function netOpen(first, pipe) {
 		} catch {
 			return;
 		}
+		if (m.t === "error" && net.state === "joining") {
+			trouble = m.text;
+			if (failed || more.length && /not found|cannot be reached/.test(trouble)) {
+				net.ws = null;
+				try {
+					ws.close();
+				} catch {}
+				failed ? failed(ws.fault) : netDial(first, more);
+				return;
+			}
+		}
 		netGot(m);
 	};
 	ws.onclose = () => {
 		if (net.ws !== ws) return;
 		const was = net.state;
+		if (was === "joining" && failed) {
+			net.ws = null;
+			failed(ws.fault);
+			return;
+		}
+		if (was === "joining" && more.length) {
+			net.ws = null;
+			netDial(first, more);
+			return;
+		}
+		if (was === "room" && way === "direct" && net.host !== net.id) {
+			const code = net.code, rank = [...net.peers.keys()].filter((id) => id !== net.host && id < net.id).length;
+			netDrop();
+			netStay(code, rank);
+			return;
+		}
 		netDrop();
 		net.text = ws.away || (was === "room" ? "The connection was lost. Join the room again." : noServer);
 		if (was === "room") message("ONLINE CONNECTION LOST");
 		friendsUI();
 	};
 }
-const noServer = boot.website ? "Online rooms and 1 against 1 races only work when a friend hosts the game from their PC. Everything else works here." : "The game server is not answering. Start the game with start-game.bat, then try again.";
+const noServer = "This browser cannot connect to friends. Use a new version of Chrome, Edge, Firefox or Safari.";
 function netDrop() {
 	const ws = net.ws;
 	net.ws = null;
@@ -58937,15 +59552,23 @@ function netDrop() {
 	if (typeof track !== "undefined" && track?.online) trackLeave();
 	$("netChip").hidden = true;
 }
+const seenCar = (c) => {
+	const m = c?.model;
+	return !c || !cars[m] ? {
+		paint: 0,
+		mods: {},
+		...c,
+		model: 3
+	} : leftOut.has(m) ? {
+		...c,
+		model: m === 12 ? 5 : 3
+	} : c;
+};
 const addPeer = (q) => {
 	const p = {
 		id: +q.id || 0,
 		name: String(q.name || "Driver").slice(0, 14),
-		car: q.car || {
-			model: 3,
-			paint: 0,
-			mods: {}
-		},
+		car: seenCar(q.car),
 		buf: [],
 		x: 0,
 		y: 0,
@@ -58960,7 +59583,6 @@ const addPeer = (q) => {
 		seen: 0,
 		tag: null
 	};
-	if (!cars[p.car.model] || leftOut.has(p.car.model)) p.car.model = 3;
 	net.peers.set(p.id, p);
 	if (packInfo[p.car.model]) queuePack(packInfo[p.car.model].file);
 	return p;
@@ -58995,7 +59617,7 @@ function netGot(m) {
 			net.state = "room";
 			net.id = m.id;
 			net.host = m.host;
-			net.code = m.code;
+			net.code = String(m.code || "").replace(/[^A-Z0-9]/g, "").slice(0, 5);
 			net.text = "";
 			for (const q of m.players) addPeer(q);
 			if (m.race) raceCall(raceOf(m.race));
@@ -59021,10 +59643,7 @@ function netGot(m) {
 		case "car": {
 			const p = net.peers.get(m.id);
 			if (p && cars[m.car?.model]) {
-				p.car = leftOut.has(m.car.model) ? {
-					...m.car,
-					model: 3
-				} : m.car;
+				p.car = seenCar(m.car);
 				if (packInfo[p.car.model]) queuePack(packInfo[p.car.model].file);
 				friendsUI();
 			}
@@ -59066,7 +59685,7 @@ function netGot(m) {
 					w.look = max(0, Math.floor(fl / 1e5));
 				} else p.walk = null;
 			}
-			if (m.ai) net.bots = {
+			if (m.ai && !(net.bots && m.ai[0]?.[1] < net.bots.d[0]?.[1])) net.bots = {
 				at: performance.now(),
 				d: m.ai
 			};
@@ -59096,7 +59715,7 @@ function netGot(m) {
 			friendsUI();
 			return;
 		case "error":
-			net.text = m.text;
+			net.text = String(m.text).slice(0, 160);
 			if (net.state === "joining") netDrop(), net.text = m.text;
 			message(String(m.text).toUpperCase());
 			friendsUI();
@@ -59335,6 +59954,7 @@ function mapOthers(c, k, full) {
 	sec.hidden = true;
 	$("tab-mods").before(sec);
 }
+const home36 = () => net.way === "server" ? net.info?.link || (/^(localhost|127\.)/.test(location.hostname) ? net.info?.lan?.[0] || location.origin : location.origin) : boot.website ? location.origin : PUBLIC;
 let shown = "";
 function friendsUI(force) {
 	$("netChip").hidden = !online() || !mode;
@@ -59346,6 +59966,7 @@ function friendsUI(force) {
 		shown = html;
 		const typed = [
 			"netNick",
+			"netName",
 			"netUid",
 			"netCode"
 		].map((i) => [i, $(i)?.value]), at = el.contains(document.activeElement) ? document.activeElement.getAttribute("onclick") : "";
@@ -59358,25 +59979,21 @@ function friendsUI(force) {
 			if (e.key === "Enter") netJoin();
 		};
 	};
-	const where = boot.website || net.info === null ? "" : net.info.link ? "<p class=\"netNote\">Internet link: <b>" + esc36(net.info.link) + "</b></p>" : net.info.lan?.length ? "<p class=\"netNote\">Friends on the same Wi-Fi can open <b>" + esc36(net.info.lan[0]) + "</b>. For friends in other places, start the game with start-game.bat and press 2.</p>" : net.info.rooms ? "" : "<p class=\"netNote netErr\">" + noServer + "</p>";
+	const where = !canDirect() ? "<p class=\"netNote netErr\">" + noServer + "</p>" : online() && net.way === "server" ? "<p class=\"netNote\">This room only works for players who opened the game from this PC" + (net.info?.lan?.length ? ", at <b>" + esc36(net.info.lan[0]) + "</b>" : "") + ".</p>" : online() ? "<p class=\"netNote\">Send the code or the invite to your friends. They can join from anywhere, on a PC or a phone, at <b>" + esc36(home36().replace(/^https?:\/\//, "")) + "</b>. Keep the game open while you play.</p>" : "";
 	const err = net.text ? "<p class=\"netNote" + (net.state === "joining" ? "" : " netErr") + "\" role=\"status\">" + esc36(net.text) + "</p>" : "";
 	if (!online()) {
-		show(friendsPage() + (boot.website ? err : "<h3>Room with a code</h3><p>For friends who opened the game from your PC, with your Wi-Fi address or your internet link.</p><div class=\"netRow\"><button onclick=\"rush.netCreate()\">Make a room</button></div><div class=\"netRow\"><input id=\"netCode\" maxlength=\"5\" placeholder=\"Room code\" aria-label=\"Room code\" autocomplete=\"off\" autocapitalize=\"characters\"><button onclick=\"rush.netJoin()\">Join room</button></div>" + err + where + "<h3>One against one</h3><div class=\"netRow\"><button onclick=\"rush.duelLobby()\">1 km drag duel</button></div>"));
+		const joinRow = "<div class=\"netRow\"><input id=\"netCode\" maxlength=\"5\" placeholder=\"Room code\" aria-label=\"Room code\" autocomplete=\"off\" autocapitalize=\"characters\"><button onclick=\"rush.netJoin()\">Join room</button></div>", name = myName ? "" : "<div class=\"netRow\"><input id=\"netName\" maxlength=\"14\" placeholder=\"Your name\" aria-label=\"Your name\" autocomplete=\"off\"></div>";
+		show(net.invited ? "<h3>Your friend invited you</h3><p>" + (myName ? "Press" : "Write your name and press") + " “Join room”.</p>" + name + joinRow + err + "<div class=\"netRow\"><button onclick=\"rush.netForget()\">More ways to play together</button></div>" : friendsPage() + "<h3>Room with a code</h3><p>Quick and without a UID: make a room and send the code or the invite. Up to 8 players, from anywhere, on a PC or a phone.</p><div class=\"netRow\"><button onclick=\"rush.netCreate()\">Make a room</button></div>" + joinRow + err + "<h3>One against one</h3><div class=\"netRow\"><button onclick=\"rush.duelLobby()\">1 km drag duel</button></div>");
 		return;
 	}
 	const mine = net.host === net.id, li = (n, c, h) => "<li><b>" + esc36(n) + (h ? " · host" : "") + "</b><span>" + esc36(carNames[c] || "") + "</span></li>";
-	show("<h3>Your room</h3><div class=\"netRow\">" + (net.code ? "<span class=\"netCode\">" + esc36(net.code) + "</span><button onclick=\"rush.netCopy()\">Copy invite</button>" : "") + (mode === 1 ? "" : "<button onclick=\"rush.netDrive()\">Drive in Roam</button>") + "<button onclick=\"rush.netHello()\">Say hello</button><button onclick=\"rush.netLeave()\">Leave room</button></div>" + err + (net.code ? where : "") + "<ul class=\"netList\">" + li((myName || "You") + " (you)", model, mine) + [...net.peers.values()].map((p) => li(p.name, p.car.model, net.host === p.id)).join("") + "</ul>" + (net.peers.size ? "<h3>Meet up</h3><div class=\"netRow\">" + [...net.peers.values()].map((p) => "<button onclick=\"rush.netVisit(" + p.id + ")\">Go to " + esc36(p.name) + "</button>").join("") + "</div>" : "") + "<h3>Race together</h3><p>" + (mine ? "Choose a track in the Races tab and press “Race with room”. Everyone is taken to the start." : "The host picks the race. You will be taken to the start.") + "</p>" + (mine && typeof tracks36 !== "undefined" ? "<div class=\"netRow\"><button onclick=\"rush.careerTab('tracks')\">Choose a race</button></div>" : "") + friendsPage());
+	show("<h3>Your room</h3><div class=\"netRow\">" + (net.code ? "<span class=\"netCode\">" + esc36(net.code) + "</span><button onclick=\"rush.netCopy()\">Copy invite</button>" : "") + (mode === 1 ? "" : "<button onclick=\"rush.netDrive()\">Drive in Roam</button>") + "<button onclick=\"rush.netHello()\">Say hello</button><button onclick=\"rush.netLeave()\">Leave room</button></div>" + err + (net.code ? where : "") + "<ul class=\"netList\">" + li(myName ? myName + " (you)" : "You", model, mine) + [...net.peers.values()].map((p) => li(p.name, p.car.model, net.host === p.id)).join("") + "</ul>" + (net.peers.size ? "<h3>Meet up</h3><div class=\"netRow\">" + [...net.peers.values()].map((p) => "<button onclick=\"rush.netVisit(" + p.id + ")\">Go to " + esc36(p.name) + "</button>").join("") + "</div>" : "") + "<h3>Race together</h3><p>" + (mine ? "Choose a track in the Races tab and press “Race with room”. Everyone is taken to the start." : "The host picks the race. You will be taken to the start.") + "</p>" + (mine && typeof tracks36 !== "undefined" ? "<div class=\"netRow\"><button onclick=\"rush.careerTab('tracks')\">Choose a race</button></div>" : "") + friendsPage());
 }
 function friendsOpen() {
-	if (boot.website) return friendsUI(true);
-	fetch("/api/net", { cache: "no-store" }).then((r) => r.ok ? r.json() : {}).catch(() => ({})).then((i) => {
-		net.info = i;
-		friendsUI();
-	});
-	friendsUI();
+	friendsUI(true);
 }
 const takeName = () => {
-	myName = ($("netNick")?.value || myName || "").trim().slice(0, 14);
+	myName = ($("netName")?.value || $("netNick")?.value || myName || "").trim().slice(0, 14);
 	try {
 		localStorage.rushName = myName;
 	} catch {}
@@ -59410,13 +60027,19 @@ function netJoin() {
 		car: netCar()
 	});
 }
+function netForget() {
+	net.invited = false;
+	net.text = "";
+	friendsUI(true);
+}
 function netLeave() {
+	net.turn = (net.turn || 0) + 1;
 	netDrop();
 	message("LEFT THE ROOM");
 	friendsUI();
 }
 function netCopy() {
-	const base = net.info?.link || (/^(localhost|127\.)/.test(location.hostname) ? net.info?.lan?.[0] || location.origin : location.origin), text = base + "/?room=" + net.code;
+	const text = home36() + "/?room=" + net.code;
 	(navigator.clipboard?.writeText(text) || Promise.reject()).then(() => message("INVITE COPIED")).catch(() => {
 		net.text = "Send this to your friend: " + text;
 		friendsUI();
@@ -59472,6 +60095,7 @@ setInterval(() => {
 	const c = (new URLSearchParams(location.search).get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
 	if (c.length === 5) {
 		net.wantCode = c;
+		net.invited = true;
 		queueMicrotask(() => setTimeout(() => {
 			closeGift();
 			careerPanel();
@@ -60155,7 +60779,7 @@ const gridSpot = (R, q, o) => {
 };
 const pickCars = (def, n, seed) => {
 	let q = parseInt(seed.slice(0, 7), 16) || 7;
-	const D = () => (q = Math.imul(q, 1664525) + 0x3c6ef35f >>> 0) / 4294967296, l = def.formula ? [...formulaCars] : carCat.map((c, i) => /Super|Hyper/.test(c) ? i : -1).filter((i) => i >= 0 && i < cars.length && !leftOut.has(i));
+	const D = () => (q = Math.imul(q, 1664525) + 0x3c6ef35f >>> 0) / 4294967296, l = def.formula ? [...formulaCars] : carCat.map((c, i) => /Super|Hyper/.test(c) ? i : -1).filter((i) => i >= 0 && i < cars.length && i !== 9 && i !== 12);
 	return Array.from({ length: n }, () => l.splice(Math.floor(D() * l.length), 1)[0]);
 };
 function trackLeave(toGarage, again) {
@@ -60572,7 +61196,12 @@ function botsRemote(dt) {
 			b.lap = q[7];
 			b.end = q[8] < 0 ? null : q[8] / 1e3;
 			if (R.closed) b.s = (b.s + R.len) % R.len;
-			b.prog = R.closed ? b.lap * R.len + b.s : b.s - R.s0;
+			let on = b.s - q[2];
+			if (R.closed) {
+				if (on > R.len / 2) on -= R.len;
+				if (on < -R.len / 2) on += R.len;
+			}
+			b.prog = (R.closed ? q[7] * R.len : -R.s0) + q[2] + on;
 		}
 		placeBot(b, dt);
 	}
@@ -66892,6 +67521,7 @@ window.rush = {
 	netCopy,
 	netHello,
 	netDrive,
+	netForget,
 	netVisit,
 	copyUid,
 	friendAsk,
