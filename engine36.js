@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 3a6b718e13f4984e
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check f2ccf56e05ab6f8c
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -84,16 +84,16 @@ function makeRanges(levels) {
 		gl.vertexAttrib4f(2, 0, 0, 0, 31);
 		const main = !compact && !low && touring() && !V.passData[0] && !V.passData[3];
 		if (main) {
-			const l = was[pipe.slot];
-			if (l && l[3] === pipe.frame - 1 && hypot(u - l[0], t - l[2]) < 60) {
+			const l = was[pipe$1.slot];
+			if (l && l[3] === pipe$1.frame - 1 && hypot(u - l[0], t - l[2]) < 60) {
 				uni("mvA", 1, 0, 0, 0);
 				uni("mvB", u - l[0], carY - l[1], t - l[2], 0);
 			}
-			was[pipe.slot] = [
+			was[pipe$1.slot] = [
 				u,
 				carY,
 				t,
-				pipe.frame
+				pipe$1.frame
 			];
 		}
 		uni("offset", -u, touring() ? -carY : 0, -t);
@@ -113,7 +113,7 @@ function makeRanges(levels) {
 		}
 		if (main) {
 			woods36.draw(u, t);
-			pipe.still();
+			pipe$1.still();
 		}
 	};
 }
@@ -1998,7 +1998,7 @@ function rays(d = 1) {
 		localStorage.rushRays = fxRays;
 	} catch {}
 }
-const pipe = compact ? null : (() => {
+const pipe$1 = compact ? null : (() => {
 	if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) throw Error("This browser lacks the graphics features this game needs. Update Chrome or Edge.");
 	gl.getExtension("OES_texture_float_linear");
 	const tri = `#version 300 es
@@ -27373,7 +27373,7 @@ function cursorPedal() {
 	if (mouseDrive.buttons & 2) return -1;
 	if (mouseDrive.buttons & 1) return 1;
 	if (abs(mouseDrive.y) > .16) return mouseDrive.y;
-	return button(7) - button(6);
+	return button$1(7) - button$1(6);
 }
 function sampleMouse(dt) {
 	if (!mouseDrive.on) return;
@@ -28726,12 +28726,12 @@ void main(){
 	let tileLoc = null, busy = false;
 	const make = () => {
 		const one = () => {
-			const a = pipe.tex(N, N, gl.RGBA16F, 0, 0, gl.LINEAR), b = pipe.tex(N, N, gl.RGBA8, 0, 0, gl.LINEAR), d = pipe.tex(N, N, gl.DEPTH_COMPONENT24, 0, 0, gl.NEAREST), s = pipe.tex(K, K, gl.RGBA16F, 0, 0, gl.NEAREST);
+			const a = pipe$1.tex(N, N, gl.RGBA16F, 0, 0, gl.LINEAR), b = pipe$1.tex(N, N, gl.RGBA8, 0, 0, gl.LINEAR), d = pipe$1.tex(N, N, gl.DEPTH_COMPONENT24, 0, 0, gl.NEAREST), s = pipe$1.tex(K, K, gl.RGBA16F, 0, 0, gl.NEAREST);
 			return {
 				a,
 				b,
-				f: pipe.fbo([a, b], d),
-				r: pipe.fbo([s]),
+				f: pipe$1.fbo([a, b], d),
+				r: pipe$1.fbo([s]),
 				buf: null,
 				occ: new Float32Array(K * K * 4),
 				x: 0,
@@ -28796,7 +28796,7 @@ void main(){
 		shopsAndWalkers$.fieldCheck = check;
 		busy = false;
 		gl.disable(gl.DEPTH_TEST);
-		pipe.bind(UNITS.grA, m.a);
+		pipe$1.bind(UNITS.grA, m.a);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, m.r);
 		gl.viewport(0, 0, K, K);
 		sync(reduceP);
@@ -28811,7 +28811,7 @@ void main(){
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		gl.depthFunc(gl.GREATER);
 		gl.clearDepth(0);
-		pipe.defaults();
+		pipe$1.defaults();
 	}
 	return {
 		P: [
@@ -28894,11 +28894,11 @@ void main(){
 				if (!g.length) continue;
 				if (!any) {
 					any = true;
-					pipe.bind(UNITS.grA, m.a);
-					pipe.bind(UNITS.grB, m.b);
+					pipe$1.bind(UNITS.grA, m.a);
+					pipe$1.bind(UNITS.grB, m.b);
 					gl.activeTexture(gl.TEXTURE0);
 					uni("pA", cx, cz, 1 / (2 * H), m.y - carY);
-					uni("pC", 2 / (lens * (pipe.h || 900)), 0, 0, 0);
+					uni("pC", 2 / (lens * (pipe$1.h || 900)), 0, 0, 0);
 				}
 				const per = Math.ceil(full / (1 + (max(rings[r] - 6, 0) / 11) ** 1.55)), lod = lods[r < 2 ? 0 : r < 4 ? 1 : 2];
 				gl.bindVertexArray(lod.vao);
@@ -32578,11 +32578,11 @@ function startFlight() {
 	$("landingCard").hidden = true;
 }
 function stuntInput() {
-	if (keys.KeyN || button(2) > .5 && button(15) > .5) return "cork";
-	if (keys.KeyZ || button(14) > .5) return "spinLeft";
-	if (keys.KeyX || touchHeld.KeyX || button(15) > .5) return "spinRight";
-	if (keys.KeyU || button(13) > .5) return "roll";
-	if (keys.KeyI || button(12) > .5) return "flip";
+	if (keys.KeyN || button$1(2) > .5 && button$1(15) > .5) return "cork";
+	if (keys.KeyZ || button$1(14) > .5) return "spinLeft";
+	if (keys.KeyX || touchHeld.KeyX || button$1(15) > .5) return "spinRight";
+	if (keys.KeyU || button$1(13) > .5) return "roll";
+	if (keys.KeyI || button$1(12) > .5) return "flip";
 	if (keys.KeyO) return "front";
 	return "";
 }
@@ -43406,7 +43406,7 @@ if (!compact) {
 	gl.activeTexture(gl.TEXTURE0);
 	for (const [x, y, z, r, c] of lightPoints) if (y < 12) {
 		const k = rgb(c).map((v) => v ** 2.2 * 4.2);
-		pipe.lampAll.push([
+		pipe$1.lampAll.push([
 			x,
 			y,
 			z,
@@ -43414,10 +43414,10 @@ if (!compact) {
 			...k
 		]);
 	}
-	for (const f of floods) pipe.lampAll.push(f);
-	if (walls36) for (const f of walls36.glow) pipe.lampAll.push(f);
+	for (const f of floods) pipe$1.lampAll.push(f);
+	if (walls36) for (const f of walls36.glow) pipe$1.lampAll.push(f);
 	mesh$.worldBuild = false;
-	pipe.boxes(rayBoxes.filter((b) => b[2] > 3 && b[3] > 3 && abs(b[0]) + abs(b[1]) > 40));
+	pipe$1.boxes(rayBoxes.filter((b) => b[2] > 3 && b[3] > 3 && abs(b[0]) + abs(b[1]) > 40));
 }
 for (let p of lightPoints) glare(...p);
 const cityLights = mesh();
@@ -44239,7 +44239,7 @@ function drawCityTraffic(reflect, depth, probeView) {
 		let x = t.x - px, z = t.z - pz, y = elev(t.x, t.z) - carY;
 		if (!depth && !reflect && !probeView && hypot(x, z) < 65) for (let k = t.half > 3 ? -1 : 0; k <= (t.half > 3 ? 1 : 0); k++) shadow(x - sin(t.a) * k * (t.half - 2.3), y + .02, z + cos(t.a) * k * (t.half - 2.3), t.a);
 		uni("action", -t.s / .35, 0, 0, 0);
-		if (!compact && !depth && !reflect && !probeView) pipe.moving(t, x, y, z, t.a);
+		if (!compact && !depth && !reflect && !probeView) pipe$1.moving(t, x, y, z, t.a);
 		let d = hypot(x, z);
 		if (depth || reflect || probeView) d = max(d, 47);
 		if (t.dents && d < 130) setDents(t.dents);
@@ -44249,7 +44249,7 @@ function drawCityTraffic(reflect, depth, probeView) {
 			else streetCar(t.look, x, y, z, t.a, t.c, d);
 		});
 		if (dentsShown) setDents(null);
-		if (!compact) pipe.still();
+		if (!compact) pipe$1.still();
 	}
 	uni("action", spin, x, brake, boost);
 }
@@ -46235,7 +46235,7 @@ function drive(dt, hand, gain) {
 		}
 	}
 	let pan = +!!keys.KeyL - +!!keys.KeyJ || (mouseDrive.on ? 0 : padAxis(gp, 2));
-	if (keys.KeyV || button(10) > .4) state$.orbit += Math.atan2(sin(PI - orbit), cos(PI - orbit)) * (1 - exp(-8 * dt));
+	if (keys.KeyV || button$1(10) > .4) state$.orbit += Math.atan2(sin(PI - orbit), cos(PI - orbit)) * (1 - exp(-8 * dt));
 	else if (abs(pan) > .14) state$.orbit += pan * 2.8 * dt;
 	else state$.orbit += Math.atan2(sin(-orbit), cos(-orbit)) * (1 - exp(-6 * dt));
 	state$.orbit = Math.atan2(sin(orbit), cos(orbit));
@@ -47446,7 +47446,7 @@ function drawKart(r, depth, reflect) {
 	const x = r.x - px, y = r.y - carY, z = r.z - pz, near = hypot(x, z), team = r.i % TEAM.length;
 	if (near > (depth ? 60 : 420)) return;
 	if (!depth && !reflect) shadow(x, y + .02, z, r.a);
-	if (!compact && !depth && !reflect) pipe.moving(r, x, y, z, r.a);
+	if (!compact && !depth && !reflect) pipe$1.moving(r, x, y, z, r.a);
 	uni("fit", .5, .5, 9, 9);
 	uni("action", r.spin, 0, r.brake || 0, 0);
 	uni("airRotation", 0, 0, 0, 0);
@@ -47476,7 +47476,7 @@ function drawKart(r, depth, reflect) {
 	}
 	uni("airRotation", 0, 0, 0, 0);
 	uni("bodyMotion", 0, 0, 0, 0);
-	if (!compact && !depth && !reflect) pipe.still();
+	if (!compact && !depth && !reflect) pipe$1.still();
 }
 const GRIP = 18, TOP = 31.5;
 function placeKart(r, s, u) {
@@ -47728,7 +47728,7 @@ function drawCockpit(r) {
 	uni("bodyMotion", r.roll, r.pitch, 0, 1);
 	uni("airRotation", 0, 0, 0, 0);
 	const y = r.y - carY, c = colors[r.paint];
-	if (!compact) pipe.moving(r, 0, y, 0, r.a);
+	if (!compact) pipe$1.moving(r, 0, y, 0, r.a);
 	parts.shell(0, y, 0, r.a, c);
 	parts.chassis(0, y, 0, r.a, c);
 	parts.driver[0](0, y, 0, r.a, c);
@@ -47741,7 +47741,7 @@ function drawCockpit(r) {
 	}
 	uni("airRotation", 0, 0, 0, 0);
 	uni("bodyMotion", 0, 0, 0, 0);
-	if (!compact) pipe.still();
+	if (!compact) pipe$1.still();
 }
 let clock = 0;
 function kartFrame(time, race, draw) {
@@ -49487,7 +49487,7 @@ function loadSky(k) {
 }
 function lightRig() {
 	if (compact) return;
-	const index = !mode && studio ? 3 : lightIndex, g = rigs[index], p = skyProbe[g.k], F = pipe.F, e = g.el * PI / 180, s = [
+	const index = !mode && studio ? 3 : lightIndex, g = rigs[index], p = skyProbe[g.k], F = pipe$1.F, e = g.el * PI / 180, s = [
 		cos(e) * sin(g.phi),
 		sin(e),
 		-cos(e) * cos(g.phi)
@@ -49505,13 +49505,13 @@ function lightRig() {
 	if (rigNow !== g) {
 		rigNow = g;
 		for (const s of cascSet) s.at.forEach((c) => c.n = -1e9);
-		pipe.cut();
+		pipe$1.cut();
 	}
-	pipe.put(3, ...g.sun, g.glow);
-	pipe.put(4, p.az - g.phi / (2 * PI), g.sky, cos(g.phi), sin(g.phi));
+	pipe$1.put(3, ...g.sun, g.glow);
+	pipe$1.put(4, p.az - g.phi / (2 * PI), g.sky, cos(g.phi), sin(g.phi));
 	const ground = touring() ? carY : 0;
-	pipe.put(5, g.fog[0], g.fog[1], -ground, g.fog[2]);
-	pipe.put(6, ...g.tint, g.cloud);
+	pipe$1.put(5, g.fog[0], g.fog[1], -ground, g.fog[2]);
+	pipe$1.put(6, ...g.tint, g.cloud);
 	const up = [
 		0,
 		1,
@@ -49535,24 +49535,24 @@ function lightRig() {
 		.185,
 		.16
 	];
-	for (let i = 0; i < 9; i++) pipe.put(7 + i, ...[
+	for (let i = 0; i < 9; i++) pipe$1.put(7 + i, ...[
 		0,
 		1,
 		2
 	].map((c) => p.sh[i][c] * g.amb + p.lo[i] * al[c] * (g.sun[c] * s[1] * .8 + up[c])), 0);
 	const neon = g.night && touring() && px > 11300 && pz < 1700 ? clamp((px - 11300) / 350) : 0;
-	pipe.put(24, street.on && lightIndex === 1 ? .86 : neon ? max(g.wet, .34 + .4 * neon) : g.wet, g.night, qualityIndex, 0);
-	pipe.put(26, -ground, ground, -ground - (touring() || dragging() ? .86 : 9), 0);
-	pipe.put(27, touring() ? px : 0, touring() ? pz : -distance, touring() ? 1 : 0, 0);
-	pipe.put(25, ...probeAt.map((v, i) => v - [
+	pipe$1.put(24, street.on && lightIndex === 1 ? .86 : neon ? max(g.wet, .34 + .4 * neon) : g.wet, g.night, qualityIndex, 0);
+	pipe$1.put(26, -ground, ground, -ground - (touring() || dragging() ? .86 : 9), 0);
+	pipe$1.put(27, touring() ? px : 0, touring() ? pz : -distance, touring() ? 1 : 0, 0);
+	pipe$1.put(25, ...probeAt.map((v, i) => v - [
 		touring() ? px : 0,
 		touring() ? carY : 0,
 		touring() ? pz : -distance
 	][i]), 0);
 	if (touring() && g.night) {
-		const [x, z] = pipe.lamps(px, pz);
-		pipe.put(16, x - px, z - pz, 1 / 720, neon && g.wet < .9 ? 1 - .34 * neon : 1);
-	} else pipe.put(16, 0, 0, 1, 0);
+		const [x, z] = pipe$1.lamps(px, pz);
+		pipe$1.put(16, x - px, z - pz, 1 / 720, neon && g.wet < .9 ? 1 - .34 * neon : 1);
+	} else pipe$1.put(16, 0, 0, 1, 0);
 }
 let probeAt = [
 	0,
@@ -49578,7 +49578,7 @@ let cascAt = cascSet[0].at, farTex = null, farFb, sunCull = null, cascClock = 0;
 let farLast = null;
 function farShadows(draw) {
 	if (compact || !mode || !touring() || !qualityIndex || rigNow?.sh === 0) {
-		for (let i = 0; i < 3; i++) pipe?.put(i, 0, 0, 0, 0);
+		for (let i = 0; i < 3; i++) pipe$1?.put(i, 0, 0, 0, 0);
 		return;
 	}
 	const set = cascSet[view36?.i === 2 ? 1 : 0];
@@ -49674,8 +49674,8 @@ function farShadows(draw) {
 			carY,
 			pz
 		];
-		if (c.n > 0) pipe.put(i, u.reduce((q, k, j) => q + k * w[j], 0) - c.a, v.reduce((q, k, j) => q + k * w[j], 0) - c.b, w.reduce((q, k, j) => q - k * sun[j], 0) - c.d, 1 / h);
-		else pipe.put(i, 0, 0, 0, 0);
+		if (c.n > 0) pipe$1.put(i, u.reduce((q, k, j) => q + k * w[j], 0) - c.a, v.reduce((q, k, j) => q + k * w[j], 0) - c.b, w.reduce((q, k, j) => q - k * sun[j], 0) - c.d, 1 / h);
+		else pipe$1.put(i, 0, 0, 0, 0);
 	}
 	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
@@ -49794,7 +49794,7 @@ if (!compact) (async () => {
 		gl.bindVertexArray(va);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		pipe.defaults();
+		pipe$1.defaults();
 		gl.deleteTexture(t);
 		gl.bindTexture(gl.TEXTURE_2D, mirrorTex);
 		texturesReady++;
@@ -49956,7 +49956,7 @@ const snowFx = {
 		};
 		uni("pC", ...speed, exposure);
 		uni("pD", size[0], size[1], size[2] || 0, movieNow);
-		if (scene) pipe.bind(0, scene);
+		if (scene) pipe$1.bind(0, scene);
 		gl.enable(gl.BLEND);
 		gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
 		gl.depthMask(false);
@@ -50084,7 +50084,7 @@ function noiseBlock() {
 	gl.activeTexture(gl.TEXTURE0);
 }
 const zOf = "float zOf(float d){return NEARZ/max(d,1e-8);}\n";
-const marchP = compact ? null : pipe.full(sharedPC + `
+const marchP = compact ? null : pipe$1.full(sharedPC + `
 out vec4 o;uniform vec4 pA,pB,pC;uniform highp sampler2D tA;uniform highp sampler3D mistMap;
 ` + lightLib + zOf + `
 // one soft look into the shadow maps: the sharp one near the car, then the three wide ones
@@ -50128,7 +50128,7 @@ void main(){
  }
  o=vec4(light,clear);
 }`, "volumetric fog");
-const layP = compact ? null : pipe.full(sharedPC + `
+const layP = compact ? null : pipe$1.full(sharedPC + `
 out vec4 o;uniform highp sampler2D tA,tB;
 ` + zOf + `
 void main(){
@@ -50143,8 +50143,8 @@ function drawFog(t) {
 	if (!fogLevel || !g) return false;
 	const w = t.w >> 1, h = t.h >> 1, half = fogLevel === 1;
 	if (!t.mist) {
-		t.mist = pipe.tex(w, h, gl.RGBA16F, 0, 0, gl.NEAREST);
-		t.mistF = pipe.fbo([t.mist]);
+		t.mist = pipe$1.tex(w, h, gl.RGBA16F, 0, 0, gl.NEAREST);
+		t.mistF = pipe$1.fbo([t.mist]);
 		t.tex.push(t.mist);
 		t.fb.push(t.mistF);
 	}
@@ -50159,12 +50159,12 @@ function drawFog(t) {
 		13,
 		20
 	][qualityIndex] * (half ? .65 : 1)));
-	pipe.bind(0, t.dep);
-	pipe.pass(marchP, t.mistF, w, h);
+	pipe$1.bind(0, t.dep);
+	pipe$1.pass(marchP, t.mistF, w, h);
 	gl.enable(gl.BLEND);
 	gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
-	pipe.bind(8, t.mist);
-	pipe.pass(layP, t.c0, t.w, t.h);
+	pipe$1.bind(8, t.mist);
+	pipe$1.pass(layP, t.c0, t.w, t.h);
 	gl.disable(gl.BLEND);
 	return true;
 }
@@ -50392,9 +50392,9 @@ function renderDrag(time) {
 				if (stage === 0) shadow(x, 0, z, 0);
 				uni("action", r.spin, 0, 0, 0);
 				uni("bodyMotion", 0, -r.throttle * .012, 0, 1);
-				if (!compact && !stage) pipe.moving(r, x, 0, z, 0);
+				if (!compact && !stage) pipe$1.moving(r, x, 0, z, 0);
 				cars[r.model](x, 0, z, 0, colors[r.paint]);
-				if (!compact) pipe.still();
+				if (!compact) pipe$1.still();
 				if (r.i === (race.local || 0)) drawPlayerMods(r.model, x, 0, z, 0);
 				uni("bodyMotion", 0, 0, 0, 0);
 			}
@@ -50433,8 +50433,8 @@ function renderDrag(time) {
 			});
 			gl.disable(gl.SCISSOR_TEST);
 		} else {
-			for (let j = 0; j < 3; j++) pipe.put(j, 0, 0, 0, 0);
-			pipe.begin(i, X, w, h, {
+			for (let j = 0; j < 3; j++) pipe$1.put(j, 0, 0, 0, 0);
+			pipe$1.begin(i, X, w, h, {
 				eye,
 				side: right,
 				up,
@@ -50450,14 +50450,14 @@ function renderDrag(time) {
 				0,
 				-anchor
 			], time);
-			size[0] = pipe.w;
-			size[1] = pipe.h;
+			size[0] = pipe$1.w;
+			size[1] = pipe$1.h;
 			scene(false);
-			pipe.compose(false);
-			uni("viewInfo", pipe.w, pipe.h, 0, -1);
+			pipe$1.compose(false);
+			uni("viewInfo", pipe$1.w, pipe$1.h, 0, -1);
 			flushGlass();
 			emitLights(() => stripLights(0, 0, anchor));
-			pipe.finish({
+			pipe$1.finish({
 				over: (o) => snowFx.draw({
 					...o,
 					time
@@ -55379,14 +55379,14 @@ cv.onpointermove = (e) => {
 	}
 };
 $("shade").style.pointerEvents = "none";
-function button(i) {
+function button$1(i) {
 	return padButton(gp, i);
 }
 function controls() {
 	const prev = gp;
 	scanPads(!!split || dragging() && race?.kind === "local");
 	state$.gp = pads[0];
-	if (padPanel.open && gp && !capture && button(9) > .5 && !held[9]) {
+	if (padPanel.open && gp && !capture && button$1(9) > .5 && !held[9]) {
 		held[9] = true;
 		driveFromPanel(false);
 		return;
@@ -55394,20 +55394,20 @@ function controls() {
 	if (gp && !padPanel.open && !$("getApp").open && $("onlineLobby").hidden && !$("career").hidden) {
 		$("padHint").hidden = false;
 		padMenu();
-		for (let i = 0; i < 16; i++) held[i] = button(i) > .5;
+		for (let i = 0; i < 16; i++) held[i] = button$1(i) > .5;
 		return;
 	}
 	if (padPanel.open || $("getApp").open || !$("onlineLobby").hidden || !$("career").hidden) {
-		for (let i = 0; i < 16; i++) held[i] = button(i) > .5;
+		for (let i = 0; i < 16; i++) held[i] = button$1(i) > .5;
 		settings$.blockA = held[0];
 		return;
 	}
 	if (prev && (!gp || padKey(prev) !== padKey(gp))) state$.held = [];
 	if (dragging()) {
-		let pauseDown = button(9) > .5, exitDown = button(1) > .5;
+		let pauseDown = button$1(9) > .5, exitDown = button$1(1) > .5;
 		if (pauseDown && !held[9]) dragTogglePause();
 		if (exitDown && !held[1]) dragExit();
-		const lookDown = button(3) > .5;
+		const lookDown = button$1(3) > .5;
 		if (lookDown && !held[3] && race?.kart) kartView.cam = (kartView.cam + 1) % 4;
 		held[3] = lookDown;
 		held[9] = pauseDown;
@@ -55431,12 +55431,12 @@ function controls() {
 	]) {
 		if (i === 12 && !mode) k = "Bench";
 		else if (i === 12 && (!touring() || airborne || carY - groundAt(px, pz) > .4)) {
-			held[12] = button(12) > .5;
+			held[12] = button$1(12) > .5;
 			continue;
 		}
 		if (!mode && i === 8) k = "Dealer";
 		if (!mode && i === 2 && !wallet.owned.includes(model)) k = "BuyShown";
-		let down = button(i) > .5;
+		let down = button$1(i) > .5;
 		if (i == 0 && (!down || !mode || paused || atlas)) settings$.blockA = down;
 		if (down && !held[i]) k === "Dealer" ? careerPanel() : k === "BuyShown" ? buyShown() : command(k);
 		held[i] = down;
@@ -56171,11 +56171,11 @@ const padHold = {
 };
 function padMenu() {
 	const hit = (i) => {
-		const d = button(i) > .5, h = d && !held[i];
+		const d = button$1(i) > .5, h = d && !held[i];
 		held[i] = d;
 		return h;
 	}, ax = gp.axes || [];
-	const dx = button(15) > .5 || ax[0] > .6 ? 1 : button(14) > .5 || ax[0] < -.6 ? -1 : 0, dy = dx ? 0 : button(13) > .5 || ax[1] > .6 ? 1 : button(12) > .5 || ax[1] < -.6 ? -1 : 0, d = dx + "," + dy, now = performance.now();
+	const dx = button$1(15) > .5 || ax[0] > .6 ? 1 : button$1(14) > .5 || ax[0] < -.6 ? -1 : 0, dy = dx ? 0 : button$1(13) > .5 || ax[1] > .6 ? 1 : button$1(12) > .5 || ax[1] < -.6 ? -1 : 0, d = dx + "," + dy, now = performance.now();
 	if (dx || dy) {
 		if (d !== padHold.d || now > padHold.t) {
 			padHold.t = now + (d === padHold.d ? 95 : 330);
@@ -56188,7 +56188,7 @@ function padMenu() {
 		13,
 		14,
 		15
-	]) held[i] = button(i) > .5;
+	]) held[i] = button$1(i) > .5;
 	const tabs = [
 		"cars",
 		"driver",
@@ -56459,19 +56459,19 @@ function tickCar(dt) {
 		1,
 		1.18
 	][feel];
-	state$.throttle = keys.KeyW || keys.ArrowUp || touchHeld.KeyW || button(7);
-	state$.brake = keys.KeyS || keys.ArrowDown || touchHeld.KeyS || brakeTrigger(button(6));
+	state$.throttle = keys.KeyW || keys.ArrowUp || touchHeld.KeyW || button$1(7);
+	state$.brake = keys.KeyS || keys.ArrowDown || touchHeld.KeyS || brakeTrigger(button$1(6));
 	if (mouseDrive.on) {
 		const pedal = cursorPedal();
 		state$.throttle = keys.KeyW || keys.ArrowUp || max(0, pedal);
 		state$.brake = keys.KeyS || keys.ArrowDown || max(0, -pedal);
 	}
-	let hand = keys.ShiftLeft || keys.ShiftRight || touchHeld.ShiftLeft || button(2) > .4;
+	let hand = keys.ShiftLeft || keys.ShiftRight || touchHeld.ShiftLeft || button$1(2) > .4;
 	if (wallet.damage[model]) state$.throttle *= damagePower();
 	let doingDonut = donutInput(dt, input, hand);
 	if (doingDonut) input = donutDirection;
 	state$.steer = steerStep(steer, input, abs(v), chassis, vehicles[model], key || doingDonut, gain, dt);
-	let request = !doingDonut && (keys.Space || touchHeld.Space || !blockA && button(0) > .3);
+	let request = !doingDonut && (keys.Space || touchHeld.Space || !blockA && button$1(0) > .3);
 	state$.boost = +(request && nitro > 0 && brake < (phone36 ? .2 : .02));
 	state$.nitro = clamp(nitro + dt * (boost ? -(26 - wallet.upgrade * 4) : request ? 0 : 6 + drift * 9), 0, 100);
 	nitroFx.step(dt, boost);
@@ -57665,7 +57665,7 @@ function render(time) {
 		if (!compact && (foot36 || !mode)) drawMe(reflect, depth);
 		if (!compact && mode === 1 && online()) drawWalkers(depth || reflect ? 60 : 240);
 		uni("airRotation", ...airPose, airborne ? 1 : 0);
-		if (!compact && stage === 0 && !reflect) pipe.moving(selfMotion, x + ox, oy, oz, a);
+		if (!compact && stage === 0 && !reflect) pipe$1.moving(selfMotion, x + ox, oy, oz, a);
 		uni("bodyMotion", lean + bank, pitch + grade, wheelLock, 1);
 		if (mode === 1 && !shooting) uni("action", spin, x, lamp36, F0 || drv36 ? 0 : nitroFx.glow());
 		setDents(...myDents());
@@ -57674,7 +57674,7 @@ function render(time) {
 		if (touring() && airborne) undertray(x, 0, 0, a);
 		if (compact || reflect) flushGlass();
 		else if (!depth) cockpit$.glassPose = [...V.airRotation];
-		if (!compact) pipe.still();
+		if (!compact) pipe$1.still();
 		setDents(null);
 		uni("airRotation", 0, 0, 0, 0);
 		uni("bodyMotion", 0, 0, 0, 0);
@@ -57687,7 +57687,7 @@ function render(time) {
 	const frameSize = [0, 0];
 	if (!compact) {
 		farShadows(scene);
-		pipe.send();
+		pipe$1.send();
 		grass36.field();
 	}
 	sunPass(scene);
@@ -57722,7 +57722,7 @@ function render(time) {
 		gl.viewport(0, 0, cv.width, cv.height);
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 	} else {
-		pipe.begin(view36?.i || 0, view36?.X || 0, view36 ? view36.w : cv.width, view36 ? view36.h : cv.height, {
+		pipe$1.begin(view36?.i || 0, view36?.X || 0, view36 ? view36.w : cv.width, view36 ? view36.h : cv.height, {
 			eye,
 			side: right,
 			up,
@@ -57742,13 +57742,13 @@ function render(time) {
 			0,
 			-distance
 		], time);
-		frameSize[0] = pipe.w;
-		frameSize[1] = pipe.h;
+		frameSize[0] = pipe$1.w;
+		frameSize[1] = pipe$1.h;
 	}
 	scene(false);
 	if (!compact) {
-		pipe.compose(!mode && studio);
-		uni("viewInfo", pipe.w, pipe.h, mirrorLive ? 1 : 0, touring() ? -1 : mode);
+		pipe$1.compose(!mode && studio);
+		uni("viewInfo", pipe$1.w, pipe$1.h, mirrorLive ? 1 : 0, touring() ? -1 : mode);
 		flushGlass();
 		if (mode) {
 			uni("bodyMotion", 0, 0, 0, 0);
@@ -57905,7 +57905,7 @@ function render(time) {
 	} else {
 		uni("clockState", time, 0, 0, !mode && studio ? 1 : 0);
 		const g = rigNow, st = !mode && studio;
-		pipe.finish({
+		pipe$1.finish({
 			rush: mode === 1 && !shooting && !show ? [
 				min(1, (.72 * nitroFx.S.on + .6 * nitroFx.S.kick) * clamp(abs(v) / 28 + .2) * (matchReduced ? .3 : 1)),
 				nitroFx.S.ring,
@@ -57927,6 +57927,906 @@ function render(time) {
 	}
 	uni("heat", 0, 0, 0, 0);
 }
+
+// src/play/room-host.js
+const MAX = 8, num = (v, lo, hi, d = 0) => typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, int = (v, lo, hi, d = 0) => Math.round(num(v, lo, hi, d));
+const cleanName = (s) => String(s ?? "").normalize("NFC").replace(/[^\p{L}\p{N} _\-.]/gu, "").trim().slice(0, 14) || "Driver";
+const carOf = (c) => c && typeof c === "object" ? {
+	model: int(c.model, 0, 9999),
+	paint: int(c.paint, 0, 999),
+	mods: Object.fromEntries([
+		"spoiler",
+		"rims",
+		"tires",
+		"aero"
+	].map((k) => [k, int(c.mods?.[k], 0, 2)]))
+} : {
+	model: 3,
+	paint: 0,
+	mods: {}
+};
+function makeRoom() {
+	const all = new Map();
+	let nextId = 1, race = null, ai = null, lastOut = 0, open = true;
+	const cast = (o, skip) => {
+		const s = JSON.stringify(o);
+		for (const p of all.values()) if (p.id !== skip) p.send(s);
+	};
+	const card = (p) => ({
+		id: p.id,
+		name: p.name,
+		car: p.car
+	});
+	const checkOver = () => {
+		if (race && ![...all.keys()].some((id) => race.grid.includes(id) && !race.done.some((d) => d.id === id))) {
+			cast({
+				t: "over",
+				race: race.id
+			});
+			race = null;
+		}
+	};
+	const flush = () => {
+		const T = performance.now();
+		if (T - lastOut < 45 || all.size < 2) return;
+		const fresh = [];
+		for (const p of all.values()) if (p.fresh) {
+			fresh.push([p.id, ...p.pose]);
+			p.fresh = false;
+		}
+		if (!fresh.length && !ai) return;
+		lastOut = T;
+		const bots = ai;
+		ai = null;
+		for (const p of all.values()) {
+			const others = fresh.filter((q) => q[0] !== p.id);
+			if (others.length || bots && p.id !== 1) p.send(JSON.stringify({
+				t: "s",
+				p: others,
+				...bots && p.id !== 1 ? { ai: bots } : {}
+			}));
+		}
+	};
+	const timer = setInterval(flush, 50);
+	const talk = (p, m) => {
+		const T = Date.now(), inside = all.has(p.id);
+		if (m.t === "ping") return p.send(JSON.stringify({
+			t: "pong",
+			c: num(m.c, 0, 1e15),
+			now: T
+		}));
+		if (m.t === "enter" || m.t === "create") {
+			if (inside) return;
+			if (all.size >= MAX) return p.send(JSON.stringify({
+				t: "error",
+				text: "That room is full (" + MAX + " players)."
+			}));
+			p.name = cleanName(m.name);
+			p.car = carOf(m.car);
+			const players = [...all.values()].map(card);
+			all.set(p.id, p);
+			p.send(JSON.stringify({
+				t: "room",
+				code: "",
+				id: p.id,
+				host: 1,
+				now: T,
+				players,
+				race: race && T < race.startAt - 1500 ? race : null
+			}));
+			return cast({
+				t: "join",
+				...card(p)
+			}, p.id);
+		}
+		if (!inside) return;
+		switch (m.t) {
+			case "car":
+				p.car = carOf(m.car);
+				return cast({
+					t: "car",
+					id: p.id,
+					car: p.car
+				}, p.id);
+			case "s":
+				if (Array.isArray(m.d) && m.d.length <= 16) {
+					p.pose = m.d.map((v) => num(v, -1e14, 1e14));
+					p.fresh = true;
+					flush();
+				}
+				return;
+			case "ai":
+				if (p.id === 1 && Array.isArray(m.d) && m.d.length <= 12) ai = m.d;
+				return;
+			case "horn": return cast({
+				t: "horn",
+				id: p.id
+			}, p.id);
+			case "race": {
+				if (p.id !== 1) return p.send(JSON.stringify({
+					t: "error",
+					text: "Only the player who made the room can start a race."
+				}));
+				const grid = [...all.keys()];
+				for (let i = grid.length - 1; i > 0; i--) {
+					const j = Math.floor(Math.random() * (i + 1));
+					[grid[i], grid[j]] = [grid[j], grid[i]];
+				}
+				race = {
+					id: Math.floor(Math.random() * 4294967296).toString(16).padStart(8, "0"),
+					track: String(m.track || ""),
+					laps: int(m.laps, 1, 30, 3),
+					bots: int(m.bots, 0, 7),
+					startAt: T + 14e3,
+					grid,
+					done: []
+				};
+				ai = null;
+				return cast({
+					t: "race",
+					race
+				});
+			}
+			case "finish":
+				if (!race || m.race !== race.id || !race.grid.includes(p.id) || race.done.some((d) => d.id === p.id) || T < race.startAt) return;
+				race.done.push({
+					id: p.id,
+					ms: int(m.ms, 0, 36e5),
+					best: int(m.best, 0, 36e5),
+					out: !!m.out
+				});
+				cast({
+					t: "finish",
+					race: race.id,
+					done: race.done
+				});
+				return checkOver();
+			case "stop": if (p.id === 1 && race) {
+				cast({
+					t: "over",
+					race: race.id,
+					stopped: true
+				});
+				race = null;
+			}
+		}
+	};
+	return {
+		get size() {
+			return all.size;
+		},
+		member(send, gone) {
+			const p = {
+				id: nextId++,
+				send,
+				gone,
+				name: "Driver",
+				car: null,
+				pose: null,
+				fresh: false
+			};
+			return {
+				got(text) {
+					if (!open || typeof text !== "string" || text.length > 4096) return;
+					let m;
+					try {
+						m = JSON.parse(text);
+					} catch {
+						return;
+					}
+					if (m && typeof m === "object") talk(p, m);
+				},
+				leave() {
+					if (!open || !all.delete(p.id)) return;
+					cast({
+						t: "left",
+						id: p.id,
+						host: 1
+					});
+					checkOver();
+				}
+			};
+		},
+		close() {
+			if (!open) return;
+			open = false;
+			clearInterval(timer);
+			for (const p of all.values()) p.gone();
+			all.clear();
+		}
+	};
+}
+
+// src/play/friend-links.js
+const PREFIX = "auraworld-", MOST = 30, digits = (s) => String(s ?? "").replace(/\D/g, ""), real = (u) => /^[1-9]\d{9}$/.test(u);
+const pretty = (u) => u.slice(0, 3) + " " + u.slice(3, 6) + " " + u.slice(6);
+const random = (n) => [...window.crypto.getRandomValues(new Uint8Array(n))];
+const secret = () => random(16).map((b) => b.toString(16).padStart(2, "0")).join(""), hex = (s, n = 32) => typeof s === "string" && s.length === n && /^[0-9a-f]+$/.test(s);
+const newUid = () => {
+	const b = random(10);
+	return String(b[0] % 9 + 1) + b.slice(1).map((v) => v % 10).join("");
+};
+const sha = (() => {
+	const K = [], H0 = [], root = (v, p) => {
+		const r = v ** p;
+		return (r - Math.floor(r)) * 4294967296 | 0;
+	};
+	for (let n = 2; K.length < 64; n++) {
+		let prime = true;
+		for (let i = 2; i * i <= n; i++) if (n % i === 0) prime = false;
+		if (prime) {
+			if (H0.length < 8) H0.push(root(n, 1 / 2));
+			K.push(root(n, 1 / 3));
+		}
+	}
+	return (text) => {
+		const b = [...text].map((c) => c.charCodeAt(0) & 255), bits = b.length * 8;
+		b.push(128);
+		while (b.length % 64 !== 56) b.push(0);
+		for (let i = 7; i >= 0; i--) b.push(i > 3 ? 0 : bits >>> i * 8 & 255);
+		const h = [...H0], r = (x, n) => x >>> n | x << 32 - n;
+		for (let o = 0; o < b.length; o += 64) {
+			const w = [];
+			let [A, B, C, D, E, F, G, I] = h;
+			for (let i = 0; i < 64; i++) {
+				if (i < 16) w[i] = b[o + i * 4] << 24 | b[o + i * 4 + 1] << 16 | b[o + i * 4 + 2] << 8 | b[o + i * 4 + 3];
+				else {
+					const x = w[i - 15], y = w[i - 2];
+					w[i] = w[i - 16] + (r(x, 7) ^ r(x, 18) ^ x >>> 3) + w[i - 7] + (r(y, 17) ^ r(y, 19) ^ y >>> 10) | 0;
+				}
+				const t = I + (r(E, 6) ^ r(E, 11) ^ r(E, 25)) + (E & F ^ ~E & G) + K[i] + w[i] | 0, u = (r(A, 2) ^ r(A, 13) ^ r(A, 22)) + (A & B ^ A & C ^ B & C) | 0;
+				I = G;
+				G = F;
+				F = E;
+				E = D + t | 0;
+				D = C;
+				C = B;
+				B = A;
+				A = t + u | 0;
+			}
+			[
+				A,
+				B,
+				C,
+				D,
+				E,
+				F,
+				G,
+				I
+			].forEach((v, i) => h[i] = h[i] + v | 0);
+		}
+		return h.map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+	};
+})();
+const me = {
+	uid: "",
+	list: [],
+	sent: []
+};
+try {
+	const s = JSON.parse(localStorage.rushFriends || "{}");
+	if (real(s.uid)) {
+		me.uid = s.uid;
+		for (const f of Array.isArray(s.list) ? s.list : []) if (real(f?.uid) && hex(f.mine) && hex(f.theirs) && me.list.length < MOST) me.list.push({
+			uid: f.uid,
+			name: cleanName(f.name),
+			mine: f.mine,
+			theirs: f.theirs
+		});
+		for (const f of Array.isArray(s.sent) ? s.sent : []) if (real(f?.uid) && hex(f.mine) && me.sent.length < MOST) me.sent.push({
+			uid: f.uid,
+			mine: f.mine
+		});
+	}
+} catch {}
+const save$1 = () => {
+	try {
+		localStorage.rushFriends = JSON.stringify({
+			uid: me.uid,
+			list: me.list.map(({ uid, name, mine, theirs }) => ({
+				uid,
+				name,
+				mine,
+				theirs
+			})),
+			sent: me.sent.map(({ uid, mine }) => ({
+				uid,
+				mine
+			}))
+		});
+	} catch {}
+};
+const friend = (u) => me.list.find((f) => f.uid === u), waiting = (u) => me.sent.find((f) => f.uid === u), proof = (f, nonce, from) => sha((me.uid < f.uid ? f.mine + f.theirs : f.theirs + f.mine) + "|" + nonce + "|" + from);
+const asks = new Map(), invites = new Map(), links = new Map(), stuck = new Set();
+let peer = null, line = "off", retry = 0, note = "", tries = 0;
+let library = null;
+const loadLibrary = () => library ||= new Promise((ok, no) => {
+	const s = document.createElement("script");
+	s.src = "/peerjs.min.js";
+	s.onload = ok;
+	s.onerror = () => {
+		library = null;
+		s.remove();
+		no(Error("no library"));
+	};
+	document.head.append(s);
+});
+const again = (s) => {
+	clearTimeout(retry);
+	retry = setTimeout(connect, s * 1e3);
+};
+async function connect() {
+	clearTimeout(retry);
+	if (!me.uid || !myName || line === "on") return;
+	line = "wait";
+	draw();
+	try {
+		await loadLibrary();
+	} catch {
+		line = "off";
+		draw();
+		return again(30);
+	}
+	if (peer && !peer.destroyed) {
+		if (peer.disconnected) try {
+			peer.reconnect();
+		} catch {}
+		return;
+	}
+	let token = "";
+	try {
+		token = window.sessionStorage.rushPeer ||= secret();
+	} catch {
+		token = secret();
+	}
+	const p = peer = new window.Peer(PREFIX + me.uid, {
+		debug: 0,
+		token
+	});
+	p.on("open", () => {
+		if (p !== peer) return;
+		line = "on";
+		tries = 0;
+		draw();
+		callAll();
+	});
+	p.on("connection", (c) => {
+		if (p === peer) newLink(c, false);
+	});
+	p.on("disconnected", () => {
+		if (p !== peer || p.destroyed) return;
+		line = "off";
+		draw();
+		again(5 + 5 * Math.min(5, tries++));
+	});
+	p.on("error", (e) => {
+		if (p !== peer) return;
+		if (e.type === "peer-unavailable") {
+			const u = digits(String(e.message).split(PREFIX)[1]), l = links.get(u);
+			stuck.delete(u);
+			if (l && !l.open) drop(l);
+			return draw();
+		}
+		if (e.type === "unavailable-id") {
+			peer = null;
+			try {
+				p.destroy();
+			} catch {}
+			if (!me.list.length && !me.sent.length && tries < 1) {
+				tries++;
+				me.uid = newUid();
+				save$1();
+				return connect();
+			}
+			line = "twice";
+			draw();
+			return again(10);
+		}
+		if (e.type === "browser-incompatible") {
+			line = "never";
+			return draw();
+		}
+		if (p.destroyed || p.disconnected) {
+			if (p.destroyed) peer = null;
+			line = "off";
+			draw();
+			again(5 + 5 * Math.min(5, tries++));
+		}
+	});
+}
+const callAll = () => {
+	for (const f of [...me.list, ...me.sent]) call(f.uid);
+};
+function call(u) {
+	if (line !== "on" || links.has(u) || u === me.uid) return;
+	const c = peer.connect(PREFIX + u, {
+		reliable: true,
+		serialization: "json"
+	});
+	if (c) newLink(c, true);
+}
+function newLink(c, mineFirst) {
+	const u = c.peer.startsWith(PREFIX) ? c.peer.slice(PREFIX.length) : "";
+	if (!real(u) || u === me.uid) return c.close();
+	const old = links.get(u);
+	if (old && !mineFirst && old.mineFirst && !old.open && me.uid < u) return c.close();
+	if (!friend(u) && !waiting(u) && !old && [...links.values()].filter((l) => !friend(l.u)).length >= 12) return c.close();
+	if (old) drop(old);
+	const l = {
+		u,
+		c,
+		mineFirst,
+		open: false,
+		ok: false,
+		nonce: secret(),
+		born: performance.now(),
+		heard: performance.now(),
+		onGame: null,
+		onEnd: null
+	};
+	links.set(u, l);
+	const opened = () => {
+		if (l.open) return;
+		l.open = true;
+		stuck.delete(u);
+		l.heard = performance.now();
+		tell(l, {
+			k: "hi",
+			name: myName,
+			nonce: l.nonce
+		});
+		const s = waiting(u);
+		if (s) tell(l, {
+			k: "ask",
+			name: myName,
+			half: s.mine
+		});
+		draw();
+	};
+	c.on("open", opened);
+	if (c.open) opened();
+	c.on("data", (m) => {
+		l.heard = performance.now();
+		if (links.get(u) === l && m && typeof m === "object") try {
+			heard(l, m);
+		} catch (e) {
+			console.info("Friend message was not understood", e);
+		}
+	});
+	c.on("close", () => drop(l));
+	c.on("error", () => drop(l));
+}
+const tell = (l, m) => {
+	if (l?.open) try {
+		l.c.send(m);
+	} catch {}
+};
+function drop(l) {
+	if (l.dead) return;
+	l.dead = true;
+	if (links.get(l.u) === l) links.delete(l.u);
+	invites.delete(l.u);
+	try {
+		l.c.close();
+	} catch {}
+	const end = l.onEnd;
+	l.onEnd = l.onGame = null;
+	end?.();
+	draw();
+}
+const linked = (u) => {
+	const l = links.get(u);
+	return l?.open && l.ok ? l : null;
+};
+function befriend(u, name, mine, theirs) {
+	me.sent = me.sent.filter((f) => f.uid !== u);
+	asks.delete(u);
+	const f = friend(u);
+	if (f) Object.assign(f, {
+		name,
+		mine,
+		theirs,
+		lost: false
+	});
+	else me.list.push({
+		uid: u,
+		name,
+		mine,
+		theirs
+	});
+	save$1();
+	const l = links.get(u);
+	if (l) l.ok = true;
+	message(name.toUpperCase() + " IS NOW YOUR FRIEND");
+	draw();
+}
+function heard(l, m) {
+	const u = l.u, f = friend(u);
+	switch (m.k) {
+		case "hi":
+			if (!hex(m.nonce)) return;
+			l.name = cleanName(m.name);
+			if (f) tell(l, {
+				k: "proof",
+				v: proof(f, m.nonce, me.uid)
+			});
+			else if (!waiting(u)) tell(l, { k: "who" });
+			return;
+		case "proof":
+			if (f && m.v === proof(f, l.nonce, u)) {
+				l.ok = true;
+				f.lost = false;
+				if (l.name && l.name !== f.name) {
+					f.name = l.name;
+					save$1();
+				}
+				draw();
+			}
+			return;
+		case "who":
+			if (f) {
+				f.lost = true;
+				draw();
+			}
+			return;
+		case "name":
+			if (l.ok && f) {
+				f.name = cleanName(m.name);
+				save$1();
+				draw();
+			}
+			return;
+		case "ask": {
+			if (!hex(m.half)) return;
+			const name = cleanName(m.name), s = waiting(u);
+			if (f && f.theirs === m.half) {
+				tell(l, {
+					k: "yes",
+					name: myName,
+					half: f.mine
+				});
+				l.ok = true;
+				return draw();
+			}
+			if (s) {
+				tell(l, {
+					k: "yes",
+					name: myName,
+					half: s.mine
+				});
+				return befriend(u, name, s.mine, m.half);
+			}
+			if (asks.size >= 20 && !asks.has(u)) return;
+			asks.set(u, {
+				name,
+				half: m.half,
+				at: performance.now()
+			});
+			return draw();
+		}
+		case "yes": {
+			const s = waiting(u);
+			if (s && hex(m.half)) befriend(u, cleanName(m.name), s.mine, m.half);
+			return;
+		}
+		case "no":
+			if (waiting(u)) {
+				me.sent = me.sent.filter((q) => q.uid !== u);
+				save$1();
+				note = "Player " + pretty(u) + " did not accept your request.";
+				draw();
+			}
+			return;
+		case "invite":
+			if (l.ok && f) {
+				invites.set(u, { at: performance.now() });
+				draw();
+			}
+			return;
+		case "uninvite":
+			invites.delete(u);
+			return draw();
+		case "busy":
+			if (l.ok && f) message(f.name.toUpperCase() + " CANNOT PLAY NOW");
+			return;
+		case "enter": {
+			if (!l.ok || !hosting || !invited.has(u)) return tell(l, { k: "end" });
+			l.onEnd?.();
+			const seat = hosting.member((d) => tell(l, {
+				k: "g",
+				d
+			}), () => {
+				l.onGame = l.onEnd = null;
+				tell(l, { k: "end" });
+			});
+			l.onGame = seat.got;
+			l.onEnd = () => {
+				l.onGame = l.onEnd = null;
+				seat.leave();
+			};
+			return;
+		}
+		case "g": return l.onGame?.(m.d);
+		case "end": return l.onEnd?.();
+	}
+}
+setInterval(() => {
+	const T = performance.now();
+	for (const l of [...links.values()]) {
+		if (!l.open && T - l.born > 15e3) {
+			stuck.add(l.u);
+			drop(l);
+		} else if (l.open && T - l.heard > 18e3) drop(l);
+		else if (l.open && !l.ok && !asks.has(l.u) && !waiting(l.u) && !friend(l.u) && T - l.born > 12e3) drop(l);
+		else tell(l, { k: "p" });
+	}
+	for (const [u, i] of invites) if (T - i.at > 6e4) {
+		invites.delete(u);
+		draw();
+	}
+}, 5e3);
+setInterval(() => {
+	if (line !== "on") return;
+	if (pageOpen()) callAll();
+	else for (const f of me.sent) call(f.uid);
+}, 15e3);
+addEventListener("online", () => connect());
+addEventListener("pagehide", () => {
+	for (const l of links.values()) if (l.open) try {
+		l.c.close();
+	} catch {}
+});
+let hosting = null;
+const invited = new Set();
+const pipe = (send, close) => ({
+	readyState: 1,
+	onopen: null,
+	onmessage: null,
+	onclose: null,
+	send(s) {
+		if (this.readyState === 1) send(s);
+	},
+	close() {
+		if (this.readyState === 3) return;
+		this.readyState = 3;
+		close();
+		queueMicrotask(() => this.onclose?.());
+	},
+	got(d) {
+		if (this.readyState === 1) this.onmessage?.({ data: d });
+	}
+});
+function openRoom() {
+	const room = hosting = makeRoom();
+	invited.clear();
+	let seat;
+	const w = pipe((s) => queueMicrotask(() => seat.got(s)), () => {
+		if (hosting === room) {
+			hosting = null;
+			for (const u of invited) tell(linked(u), { k: "uninvite" });
+			invited.clear();
+		}
+		room.close();
+	});
+	seat = room.member((d) => queueMicrotask(() => w.got(d)), () => {});
+	ensureOwned();
+	openPipe(w, "create");
+	queueMicrotask(() => w.onopen?.());
+}
+function friendInvite(u) {
+	const l = linked(u = digits(u));
+	if (!l) return message("THAT FRIEND IS NOT ONLINE");
+	if (online() && !hosting) return message(net.code ? "LEAVE THIS ROOM FIRST" : "ONLY THE HOST CAN INVITE");
+	if (!hosting) openRoom();
+	invited.add(u);
+	tell(l, { k: "invite" });
+	message("INVITE SENT TO " + friend(u).name.toUpperCase());
+	draw();
+}
+function friendJoin(u) {
+	const l = linked(u = digits(u)), i = invites.get(u);
+	invites.delete(u);
+	if (!l || !i) {
+		message("THAT INVITE HAS ENDED");
+		return draw();
+	}
+	if (online()) netLeave();
+	closeGift();
+	if (mode === 2) dragExit();
+	else if (mode) home();
+	ensureOwned();
+	const w = pipe((d) => tell(l, {
+		k: "g",
+		d
+	}), () => {
+		l.onGame = l.onEnd = null;
+		tell(l, { k: "end" });
+	});
+	w.away = "Your friend closed the room, or the connection was lost.";
+	l.onGame = (d) => w.got(d);
+	l.onEnd = () => {
+		l.onGame = l.onEnd = null;
+		w.close();
+	};
+	tell(l, { k: "enter" });
+	openPipe(w, "enter");
+	queueMicrotask(() => w.onopen?.());
+	meet = performance.now();
+	netDrive();
+}
+function friendLater(u) {
+	u = digits(u);
+	invites.delete(u);
+	tell(linked(u), { k: "busy" });
+	draw();
+}
+let meet = 0;
+setInterval(() => {
+	if (!meet) return;
+	if (performance.now() - meet > 2e4 || net.race || !online() && net.state !== "joining") {
+		meet = 0;
+		return;
+	}
+	if (mode === 1 && net.peers.get(net.host)?.live) {
+		meet = 0;
+		netVisit(net.host);
+	}
+}, 400);
+function saveNick() {
+	const v = String($("netNick")?.value || "").trim();
+	if (!v) {
+		note = "Write a nickname first.";
+		return draw(true);
+	}
+	friends$.myName = cleanName(v);
+	try {
+		localStorage.rushName = myName;
+	} catch {}
+	if (!me.uid) me.uid = newUid();
+	save$1();
+	note = "";
+	document.activeElement?.blur();
+	for (const l of links.values()) if (l.ok) tell(l, {
+		k: "name",
+		name: myName
+	});
+	message("NICKNAME SAVED");
+	draw(true);
+	connect();
+}
+function copyUid() {
+	(window.navigator.clipboard?.writeText(me.uid) || Promise.reject()).then(() => message("UID COPIED")).catch(() => {
+		note = "Your UID is " + pretty(me.uid) + ". Send it to your friend.";
+		draw(true);
+	});
+}
+function friendAsk(again) {
+	const u = digits(again || $("netUid")?.value);
+	document.activeElement?.blur();
+	if (!real(u)) note = "A UID has 10 digits. Ask your friend for the number on their Friends page.";
+	else if (u === me.uid) note = "This is your own UID. Your friend needs this one, you need theirs.";
+	else if (friend(u) && !friend(u).lost) note = friend(u).name + " is already your friend.";
+	else if (asks.has(u)) return friendYes(u);
+	else if (me.list.length + me.sent.length >= MOST && !friend(u)) note = "Your list is full (" + MOST + "). Remove somebody first.";
+	else {
+		note = "";
+		me.list = me.list.filter((f) => f.uid !== u);
+		if (!waiting(u)) me.sent.push({
+			uid: u,
+			mine: secret()
+		});
+		save$1();
+		const l = links.get(u);
+		if (l) {
+			l.ok = false;
+			tell(l, {
+				k: "ask",
+				name: myName,
+				half: waiting(u).mine
+			});
+		} else call(u);
+		if ($("netUid")) $("netUid").value = "";
+		message("FRIEND REQUEST SENT");
+	}
+	draw(true);
+}
+function friendYes(u) {
+	const a = asks.get(u = digits(u));
+	if (!a) return;
+	if (me.list.length >= MOST && !friend(u)) {
+		note = "Your list is full (" + MOST + "). Remove somebody first.";
+		return draw(true);
+	}
+	const mine = secret();
+	tell(links.get(u), {
+		k: "yes",
+		name: myName,
+		half: mine
+	});
+	befriend(u, a.name, mine, a.half);
+	if (!links.has(u)) call(u);
+}
+function friendNo(u) {
+	asks.delete(u = digits(u));
+	tell(links.get(u), { k: "no" });
+	draw(true);
+}
+let sure = "", sureEnd = 0;
+function friendRemove(u) {
+	u = digits(u);
+	if (friend(u) && sure !== u) {
+		sure = u;
+		clearTimeout(sureEnd);
+		sureEnd = setTimeout(() => {
+			sure = "";
+			draw();
+		}, 4e3);
+		return draw(true);
+	}
+	sure = "";
+	me.list = me.list.filter((f) => f.uid !== u);
+	me.sent = me.sent.filter((f) => f.uid !== u);
+	save$1();
+	const l = links.get(u);
+	if (l) drop(l);
+	draw(true);
+}
+const pageOpen = () => !$("career").hidden && !$("tab-friends")?.hidden;
+const button = (what, u, text, look = "") => "<button" + look + " onclick=\"rush." + what + "('" + u + "')\">" + text + "</button>";
+const lines = {
+	on: "Online",
+	wait: "Connecting…",
+	off: "No connection. Trying again…",
+	twice: "Aura World is open in another window with this UID. Close one of them.",
+	never: "This browser cannot play online with friends. Try Chrome, Edge or Safari."
+};
+function friendsPage() {
+	const err = note ? "<p class=\"netNote netErr\" role=\"status\">" + esc36(note) + "</p>" : "", nick = "<div class=\"netRow\"><input id=\"netNick\" maxlength=\"14\" placeholder=\"Your nickname\" aria-label=\"Your nickname\" autocomplete=\"off\"><button onclick=\"rush.saveNick()\">" + (me.uid ? "Save nickname" : "Save and get my UID") + "</button></div>";
+	if (!me.uid || !myName) return "<h3>Your nickname</h3><p>Choose a nickname to get your player UID. Friends use that number to send you a request.</p>" + nick + err;
+	const li = (name, small, buttons) => "<li><b>" + esc36(name) + "<small>" + small + "</small></b><span class=\"netRow\">" + buttons + "</span></li>", list = (l) => "<ul class=\"netList\">" + l.join("") + "</ul>";
+	const state = (f) => f.lost ? "You are not on their list any more" : linked(f.uid) ? here(f) ? "In your room" : "<i class=\"netOn\">Online</i>" : stuck.has(f.uid) ? "Online, but one of your networks blocks a direct connection. Try other Wi-Fi" : "Offline";
+	const here = (f) => online() && !net.code && links.get(f.uid)?.onGame;
+	return "<h3>You</h3>" + nick + "<div class=\"netRow netMe\"><span>UID</span><b class=\"netCode\">" + pretty(me.uid) + "</b><button onclick=\"rush.copyUid()\">Copy UID</button><span role=\"status\" class=\"" + (line === "on" ? "netOn" : "") + "\">" + lines[line] + "</span></div>" + (invites.size ? "<h3>Invitations to play</h3>" + list([...invites.keys()].map((u) => li(friend(u)?.name || "Friend", "wants to play with you", button("friendJoin", u, "Play", " class=\"go\"") + button("friendLater", u, "Not now")))) : "") + (asks.size ? "<h3>Friend requests</h3>" + list([...asks].map(([u, a]) => li(a.name, "UID " + pretty(u), button("friendYes", u, "Accept", " class=\"go\"") + button("friendNo", u, "No")))) : "") + "<h3>Add a friend</h3><div class=\"netRow\"><input id=\"netUid\" maxlength=\"14\" inputmode=\"numeric\" placeholder=\"Friend's UID\" aria-label=\"UID of your friend\" autocomplete=\"off\"><button onclick=\"rush.friendAsk()\">Send request</button></div>" + err + "<h3>My friends</h3>" + (me.list.length || me.sent.length ? list([...me.list].sort((a, b) => !!linked(b.uid) - !!linked(a.uid)).map((f) => li(f.name, "UID " + pretty(f.uid) + " · " + state(f), (f.lost ? button("friendAsk", f.uid, "Ask again") : linked(f.uid) && !here(f) && (!online() || hosting) ? button("friendInvite", f.uid, "Invite to play", " class=\"go\"") : "") + button("friendRemove", f.uid, sure === f.uid ? "Tap again to remove" : "Remove"))).concat(me.sent.map((f) => li("Request sent", "UID " + pretty(f.uid) + " · " + (stuck.has(f.uid) ? "one of your networks blocks a direct connection. Try other Wi-Fi" : links.get(f.uid)?.open ? "waiting for the answer" : "arrives when you are both in the game"), button("friendRemove", f.uid, "Cancel"))))) : "<p class=\"netNote\">No friends yet. Send your UID to a friend, or type theirs above.</p>");
+}
+function fillFriends() {
+	const n = $("netNick");
+	if (n) n.value = myName;
+}
+const chip = document.createElement("button");
+chip.id = "whoami";
+chip.onclick = () => window.rush.openPanel("friends");
+const card = document.createElement("div");
+card.id = "friendCard";
+card.hidden = true;
+card.setAttribute("role", "status");
+document.body.append(card);
+{
+	const st = document.createElement("style");
+	st.textContent = `#friendCard{position:fixed;z-index:26;right:max(16px,env(safe-area-inset-right));top:max(84px,14vh);width:min(300px,80vw);padding:13px 15px;background:#0b1828f2;border:1px solid #6fe0ff70;border-left:4px solid #6fe0ff;border-radius:8px;color:#fff;font:600 15px/1.35 Arial,sans-serif;box-shadow:0 12px 40px #0009}#friendCard[hidden]{display:none}#friendCard div{display:flex;gap:8px;margin-top:10px}#friendCard button{position:static;flex:1;display:block;text-align:center;margin:0;padding:11px 8px;font-size:14px}
+#whoami{max-width:92vw;overflow:hidden;text-overflow:ellipsis}#topbar #whoami{order:10;width:100%;justify-content:center;font-size:.92em;color:var(--lime);padding:4px}#career .netMe .netCode{font-size:26px;letter-spacing:.06em;white-space:nowrap}#career .netOn{color:#d2fc42;font-style:normal}#career .netList li{align-items:center;flex-wrap:wrap}#career .netList li b small{display:block;font-weight:400;opacity:.75;margin-top:3px;text-transform:none;letter-spacing:0}#career .netList li .netRow{margin:0;opacity:1}#career .netList li .netRow button{padding:9px 13px}#topbar nav button[data-n]::after{content:attr(data-n);background:var(--lime);color:var(--ink);border-radius:9px;padding:.12em .5em;font-size:.8em;text-shadow:none}`;
+	document.head.append(st);
+}
+let cardFor = "";
+function draw(force) {
+	const first = [...invites.keys()][0], ask = first ? null : [...asks].find(([, a]) => performance.now() - a.at < 25e3), key = pageOpen() ? "" : first ? "i" + first : ask ? "a" + ask[0] : "";
+	if (key !== cardFor) {
+		cardFor = key;
+		card.hidden = !key;
+		if (key) card.innerHTML = first ? esc36(friend(first)?.name || "A friend") + " invites you to play.<div>" + button("friendJoin", first, "Play", " class=\"go\"") + button("friendLater", first, "Not now") + "</div>" : esc36(ask[1].name) + " wants to be your friend.<div>" + button("friendYes", ask[0], "Accept", " class=\"go\"") + button("friendNo", ask[0], "No") + "</div>";
+	}
+	const upright = innerHeight > innerWidth, home = upright ? $("topbar") : document.querySelector("#basebar .footButtons");
+	if (chip.parentNode !== home) upright ? home.append(chip) : home.prepend(chip);
+	const text = me.uid && myName ? myName + (upright || innerWidth > 800 ? " · UID " + pretty(me.uid) : "") : "Set nickname";
+	if (chip.textContent !== text) chip.textContent = text;
+	const tab = document.querySelector("#topbar nav button[onclick*=\"friends\"]"), n = asks.size + invites.size;
+	if (tab) n ? tab.dataset.n = n : delete tab.dataset.n;
+	if (pageOpen()) friendsUI(force);
+}
+setInterval(() => draw(), 1e3);
+queueMicrotask(() => {
+	draw();
+	if (me.uid && myName) setTimeout(connect, 1500);
+});
 
 // src/play/friends.js
 const friends$ = {
@@ -57973,13 +58873,18 @@ const netCar = () => ({
 function netSend(o) {
 	if (net.ws?.readyState === 1) net.ws.send(JSON.stringify(o));
 }
-function netOpen(first) {
+const openPipe = (pipe, how) => netOpen({
+	t: how,
+	name: myName || "Driver",
+	car: netCar()
+}, pipe);
+function netOpen(first, pipe) {
 	netDrop();
 	net.state = "joining";
 	net.text = "Connecting…";
 	friendsUI();
-	let ws;
-	try {
+	let ws = pipe;
+	if (!ws) try {
 		ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/play");
 	} catch {
 		net.state = "off";
@@ -58010,7 +58915,7 @@ function netOpen(first) {
 		if (net.ws !== ws) return;
 		const was = net.state;
 		netDrop();
-		net.text = was === "room" ? "The connection was lost. Join the room again." : noServer;
+		net.text = ws.away || (was === "room" ? "The connection was lost. Join the room again." : noServer);
 		if (was === "room") message("ONLINE CONNECTION LOST");
 		friendsUI();
 	};
@@ -58034,7 +58939,7 @@ function netDrop() {
 }
 const addPeer = (q) => {
 	const p = {
-		id: q.id,
+		id: +q.id || 0,
 		name: String(q.name || "Driver").slice(0, 14),
 		car: q.car || {
 			model: 3,
@@ -58055,11 +58960,26 @@ const addPeer = (q) => {
 		seen: 0,
 		tag: null
 	};
-	if (!cars[p.car.model]) p.car.model = 3;
+	if (!cars[p.car.model] || leftOut.has(p.car.model)) p.car.model = 3;
 	net.peers.set(p.id, p);
 	if (packInfo[p.car.model]) queuePack(packInfo[p.car.model].file);
 	return p;
 };
+const whole = (v, lo, hi) => Math.round(clamp(+v || 0, lo, hi)), doneList = (l) => (Array.isArray(l) ? l : []).slice(0, 8).map((d) => ({
+	id: +d?.id || 0,
+	ms: whole(d?.ms, 0, 36e5),
+	best: whole(d?.best, 0, 36e5),
+	out: !!d?.out
+}));
+const raceOf = (r) => ({
+	id: String(r.id).slice(0, 16),
+	track: String(r.track).slice(0, 24),
+	laps: whole(r.laps, 1, 30),
+	bots: whole(r.bots, 0, 7),
+	startAt: +r.startAt || 0,
+	grid: (Array.isArray(r.grid) ? r.grid : []).slice(0, 8).map(Number),
+	done: doneList(r.done)
+});
 function netGot(m) {
 	switch (m.t) {
 		case "pong": {
@@ -58078,8 +58998,8 @@ function netGot(m) {
 			net.code = m.code;
 			net.text = "";
 			for (const q of m.players) addPeer(q);
-			if (m.race) raceCall(m.race);
-			message("ROOM " + m.code);
+			if (m.race) raceCall(raceOf(m.race));
+			message(m.code ? "ROOM " + m.code : "PLAYING WITH FRIENDS");
 			friendsUI();
 			return;
 		case "join":
@@ -58101,7 +59021,10 @@ function netGot(m) {
 		case "car": {
 			const p = net.peers.get(m.id);
 			if (p && cars[m.car?.model]) {
-				p.car = m.car;
+				p.car = leftOut.has(m.car.model) ? {
+					...m.car,
+					model: 3
+				} : m.car;
 				if (packInfo[p.car.model]) queuePack(packInfo[p.car.model].file);
 				friendsUI();
 			}
@@ -58152,11 +59075,11 @@ function netGot(m) {
 			message((net.peers.get(m.id)?.name || "FRIEND").toUpperCase() + " SAYS HELLO");
 			return;
 		case "race":
-			raceCall(m.race);
+			raceCall(raceOf(m.race));
 			return;
 		case "finish":
 			if (net.race?.id === m.race) {
-				net.race.done = m.done;
+				net.race.done = doneList(m.done);
 				trackResults();
 			}
 			return;
@@ -58287,7 +59210,7 @@ function drawOthers(reflect, depth, probeView) {
 		if (!depth && !reflect && !probeView && d < 75 && !air) shadow(x, y + .02, z, a);
 		uni("action", p.spin, 0, p.flags & 1 ? 1 : 0, p.flags & 2 ? 1 : 0);
 		uni("bodyMotion", roll + clamp(-(p.steer || 0) * p.v * .0011, -.03, .03), up, 0, 1);
-		if (!compact && !depth && !reflect && !probeView) pipe.moving(p, x, y, z, a);
+		if (!compact && !depth && !reflect && !probeView) pipe$1.moving(p, x, y, z, a);
 		const pack = packs[packInfo[m]?.file];
 		if (pack?.ready) drawPack(pack, x, y, z, a, colors[p.car.paint % colors.length], true, p.car.mods || {}, {
 			spin: p.spin,
@@ -58299,7 +59222,7 @@ function drawOthers(reflect, depth, probeView) {
 		} else cars[m](x, y, z, a, colors[p.car.paint % colors.length]);
 		for (const k of ["aero", "spoiler"]) if (p.car.mods?.[k] && d < 160) fittedPart(m, k, min(2, p.car.mods[k] | 0))?.(x, y, z, a, 0);
 		uni("bodyMotion", 0, 0, 0, 0);
-		if (!compact) pipe.still();
+		if (!compact) pipe$1.still();
 	}
 	uni("action", spin, x36(), brake, boost);
 }
@@ -58412,26 +59335,40 @@ function mapOthers(c, k, full) {
 	sec.hidden = true;
 	$("tab-mods").before(sec);
 }
-function friendsUI() {
+let shown = "";
+function friendsUI(force) {
 	$("netChip").hidden = !online() || !mode;
-	if (online()) $("netChip").textContent = "ROOM " + net.code + " · " + (net.peers.size + 1) + " PLAYER" + (net.peers.size ? "S" : "") + (net.ping ? " · " + net.ping + " MS" : "");
+	if (online()) $("netChip").textContent = (net.code ? "ROOM " + net.code : "WITH FRIENDS") + " · " + (net.peers.size + 1) + " PLAYER" + (net.peers.size ? "S" : "") + (net.ping ? " · " + net.ping + " MS" : "");
 	const el = $("tab-friends");
-	if (!el || el.hidden || el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
-	const where = net.info === null ? "" : net.info.link ? "<p class=\"netNote\">Internet link: <b>" + esc36(net.info.link) + "</b></p>" : net.info.lan?.length ? "<p class=\"netNote\">Friends on the same Wi-Fi can open <b>" + esc36(net.info.lan[0]) + "</b>. For friends in other places, start the game with start-game.bat and press 2.</p>" : net.info.rooms ? "" : "<p class=\"netNote netErr\">" + noServer + "</p>";
-	const err = net.text ? "<p class=\"netNote" + (net.state === "joining" ? "" : " netErr") + "\" role=\"status\">" + esc36(net.text) + "</p>" : "";
-	if (!online()) {
-		el.innerHTML = "<h3>Play with friends</h3><p>Make a room and send the code to your friends. You will see each other in Roam and can race together.</p><div class=\"netRow\"><input id=\"netName\" maxlength=\"14\" placeholder=\"Your name\" aria-label=\"Your name\" autocomplete=\"off\"></div><div class=\"netRow\"><button onclick=\"rush.netCreate()\">Make a room</button></div><div class=\"netRow\"><input id=\"netCode\" maxlength=\"5\" placeholder=\"Room code\" aria-label=\"Room code\" autocomplete=\"off\" autocapitalize=\"characters\"><button onclick=\"rush.netJoin()\">Join room</button></div>" + err + where + "<h3>One against one</h3><div class=\"netRow\"><button onclick=\"rush.duelLobby()\">1 km drag duel</button></div>";
-		$("netName").value = myName;
-		$("netCode").value = net.wantCode;
-		$("netCode").onkeydown = (e) => {
+	if (!el || el.hidden || !force && el.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+	const show = (html) => {
+		if (html === shown && el.firstChild) return;
+		shown = html;
+		const typed = [
+			"netNick",
+			"netUid",
+			"netCode"
+		].map((i) => [i, $(i)?.value]), at = el.contains(document.activeElement) ? document.activeElement.getAttribute("onclick") : "";
+		el.innerHTML = html;
+		fillFriends();
+		if ($("netCode")) $("netCode").value = net.wantCode;
+		for (const [i, t] of typed) if (t && $(i)) $(i).value = t;
+		if (at) [...el.querySelectorAll("button")].find((b) => b.getAttribute("onclick") === at)?.focus({ focusVisible: true });
+		if ($("netCode")) $("netCode").onkeydown = (e) => {
 			if (e.key === "Enter") netJoin();
 		};
+	};
+	const where = boot.website || net.info === null ? "" : net.info.link ? "<p class=\"netNote\">Internet link: <b>" + esc36(net.info.link) + "</b></p>" : net.info.lan?.length ? "<p class=\"netNote\">Friends on the same Wi-Fi can open <b>" + esc36(net.info.lan[0]) + "</b>. For friends in other places, start the game with start-game.bat and press 2.</p>" : net.info.rooms ? "" : "<p class=\"netNote netErr\">" + noServer + "</p>";
+	const err = net.text ? "<p class=\"netNote" + (net.state === "joining" ? "" : " netErr") + "\" role=\"status\">" + esc36(net.text) + "</p>" : "";
+	if (!online()) {
+		show(friendsPage() + (boot.website ? err : "<h3>Room with a code</h3><p>For friends who opened the game from your PC, with your Wi-Fi address or your internet link.</p><div class=\"netRow\"><button onclick=\"rush.netCreate()\">Make a room</button></div><div class=\"netRow\"><input id=\"netCode\" maxlength=\"5\" placeholder=\"Room code\" aria-label=\"Room code\" autocomplete=\"off\" autocapitalize=\"characters\"><button onclick=\"rush.netJoin()\">Join room</button></div>" + err + where + "<h3>One against one</h3><div class=\"netRow\"><button onclick=\"rush.duelLobby()\">1 km drag duel</button></div>"));
 		return;
 	}
 	const mine = net.host === net.id, li = (n, c, h) => "<li><b>" + esc36(n) + (h ? " · host" : "") + "</b><span>" + esc36(carNames[c] || "") + "</span></li>";
-	el.innerHTML = "<h3>Your room</h3><div class=\"netRow\"><span class=\"netCode\">" + esc36(net.code) + "</span><button onclick=\"rush.netCopy()\">Copy invite</button>" + (mode === 1 ? "" : "<button onclick=\"rush.netDrive()\">Drive in Roam</button>") + "<button onclick=\"rush.netHello()\">Say hello</button><button onclick=\"rush.netLeave()\">Leave room</button></div>" + err + where + "<ul class=\"netList\">" + li((myName || "You") + " (you)", model, mine) + [...net.peers.values()].map((p) => li(p.name, p.car.model, net.host === p.id)).join("") + "</ul>" + (net.peers.size ? "<h3>Meet up</h3><div class=\"netRow\">" + [...net.peers.values()].map((p) => "<button onclick=\"rush.netVisit(" + p.id + ")\">Go to " + esc36(p.name) + "</button>").join("") + "</div>" : "") + "<h3>Race together</h3><p>" + (mine ? "Choose a track in the Races tab and press “Race with room”. Everyone is taken to the start." : "The host picks the race. You will be taken to the start.") + "</p>" + (mine && typeof tracks36 !== "undefined" ? "<div class=\"netRow\"><button onclick=\"rush.careerTab('tracks')\">Choose a race</button></div>" : "");
+	show("<h3>Your room</h3><div class=\"netRow\">" + (net.code ? "<span class=\"netCode\">" + esc36(net.code) + "</span><button onclick=\"rush.netCopy()\">Copy invite</button>" : "") + (mode === 1 ? "" : "<button onclick=\"rush.netDrive()\">Drive in Roam</button>") + "<button onclick=\"rush.netHello()\">Say hello</button><button onclick=\"rush.netLeave()\">Leave room</button></div>" + err + (net.code ? where : "") + "<ul class=\"netList\">" + li((myName || "You") + " (you)", model, mine) + [...net.peers.values()].map((p) => li(p.name, p.car.model, net.host === p.id)).join("") + "</ul>" + (net.peers.size ? "<h3>Meet up</h3><div class=\"netRow\">" + [...net.peers.values()].map((p) => "<button onclick=\"rush.netVisit(" + p.id + ")\">Go to " + esc36(p.name) + "</button>").join("") + "</div>" : "") + "<h3>Race together</h3><p>" + (mine ? "Choose a track in the Races tab and press “Race with room”. Everyone is taken to the start." : "The host picks the race. You will be taken to the start.") + "</p>" + (mine && typeof tracks36 !== "undefined" ? "<div class=\"netRow\"><button onclick=\"rush.careerTab('tracks')\">Choose a race</button></div>" : "") + friendsPage());
 }
 function friendsOpen() {
+	if (boot.website) return friendsUI(true);
 	fetch("/api/net", { cache: "no-store" }).then((r) => r.ok ? r.json() : {}).catch(() => ({})).then((i) => {
 		net.info = i;
 		friendsUI();
@@ -58439,7 +59376,7 @@ function friendsOpen() {
 	friendsUI();
 }
 const takeName = () => {
-	myName = ($("netName")?.value || myName || "").trim().slice(0, 14);
+	myName = ($("netNick")?.value || myName || "").trim().slice(0, 14);
 	try {
 		localStorage.rushName = myName;
 	} catch {}
@@ -59187,6 +60124,7 @@ function startTrackRace(o = {}) {
 		const c = routePoint(R, b.s, 0, {});
 		b.off = b.want = (b.x - c.x) * c.nxa + (b.z - c.z) * c.nza;
 		b.lap = R.closed ? -1 : 0;
+		b.prog = b.s - (R.closed ? R.len : R.s0);
 		track.bots.push(b);
 		placeBot(b, 0);
 	}
@@ -65192,7 +66130,7 @@ function footEnd() {
 function footStep(dt) {
 	const f = foot36, sx = padAxis(gp, 0), sy = padAxis(gp, 1);
 	let ix = +!!(keys.KeyD || keys.ArrowRight) - +!!(keys.KeyA || keys.ArrowLeft) || (abs(sx) > .16 ? sx : 0), iy = +!!(keys.KeyW || keys.ArrowUp) - +!!(keys.KeyS || keys.ArrowDown) || (abs(sy) > .16 ? -sy : 0);
-	const mag = min(1, hypot(ix, iy)), run = keys.ShiftLeft || keys.ShiftRight || button(0) > .4 || button(7) > .4, pan = +!!keys.KeyL - +!!keys.KeyJ || (abs(padAxis(gp, 2)) > .14 ? padAxis(gp, 2) : 0);
+	const mag = min(1, hypot(ix, iy)), run = keys.ShiftLeft || keys.ShiftRight || button$1(0) > .4 || button$1(7) > .4, pan = +!!keys.KeyL - +!!keys.KeyJ || (abs(padAxis(gp, 2)) > .14 ? padAxis(gp, 2) : 0);
 	state$.camDir += pan * 2.6 * dt;
 	f.v = ease(f.v, mag * (run ? 4.3 : 1.75), mag ? 7 : 11, dt);
 	if (mag) {
@@ -65642,8 +66580,8 @@ function streetFrame(time, draw) {
 		street.shown = true;
 		dressing ??= dress();
 		if (!compact) {
-			pipe.lampAll.push(...lampsHere());
-			pipe.relamp();
+			pipe$1.lampAll.push(...lampsHere());
+			pipe$1.relamp();
 		}
 		fresh();
 	}
@@ -65675,10 +66613,10 @@ function leave() {
 	street.shown = false;
 	if (!compact) {
 		for (const l of own) {
-			const i = pipe.lampAll.indexOf(l);
-			if (i >= 0) pipe.lampAll.splice(i, 1);
+			const i = pipe$1.lampAll.indexOf(l);
+			if (i >= 0) pipe$1.lampAll.splice(i, 1);
 		}
-		pipe.relamp();
+		pipe$1.relamp();
 	}
 	fresh();
 }
@@ -65841,7 +66779,7 @@ function loop(ms) {
 		let u = padAxis(gp, 2), b = padAxis(gp, 3);
 		menu$.shotAngle += dt * 1.6 * (abs(u) > .12 ? u : 0);
 		menu$.shotPitch = clamp(shotPitch - dt * (abs(b) > .12 ? b : 0), -.024, 1.4);
-		menu$.shotRadius = clamp(shotRadius + dt * 6 * (button(6) - button(7)), 3.2, 15);
+		menu$.shotRadius = clamp(shotRadius + dt * 6 * (button$1(6) - button$1(7)), 3.2, 15);
 		render(stillTime);
 		if (exportFrame) savePhoto();
 	} else if (!paused && !atlas) {
@@ -65955,6 +66893,15 @@ window.rush = {
 	netHello,
 	netDrive,
 	netVisit,
+	copyUid,
+	friendAsk,
+	friendInvite,
+	friendJoin,
+	friendLater,
+	friendNo,
+	friendRemove,
+	friendYes,
+	saveNick,
 	duelLobby,
 	careerTab,
 	closeGift,
@@ -66050,11 +66997,11 @@ if (!compact) {
 		gl.RGBA16F,
 		gl.RGB10_A2,
 		gl.RG16F
-	].map((t) => pipe.tex(8, 8, t, 0, 0, gl.NEAREST)), trial = [
+	].map((t) => pipe$1.tex(8, 8, t, 0, 0, gl.NEAREST)), trial = [
 		1,
 		2,
 		3
-	].map((n) => pipe.fbo(targets.slice(0, n))), va = gl.createVertexArray(), list = [
+	].map((n) => pipe$1.fbo(targets.slice(0, n))), va = gl.createVertexArray(), list = [
 		mainP,
 		cityP,
 		roadP,

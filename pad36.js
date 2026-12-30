@@ -45,7 +45,7 @@
    await check()
   }).catch(()=>report('Offline storage unavailable in this browser.'))
  }else report('Offline storage unavailable in this browser.');
- const online=()=>{el('onlineButton').disabled=navigator.onLine===false;el('onlineButton').lastElementChild.textContent=navigator.onLine===false?'You are offline':'Friends, with a room code'};
+ const online=()=>{el('onlineButton').disabled=navigator.onLine===false;el('onlineButton').lastElementChild.textContent=navigator.onLine===false?'You are offline':'Invite your friends'};
  online();window.addEventListener('offline',online);window.addEventListener('online',online);
 
  // Low-end PCs: on the first start, read the graphics chip and pick lighter settings by itself.
