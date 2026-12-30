@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 9ea100ae0168f7dd
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 2e07f4a4db5aa4c5
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -8199,6 +8199,108 @@ Object.assign(fitments, {
 	]
 });
 
+// src/cars/formula.js
+const formula36 = {
+	steering: [
+		{
+			name: "Gentle",
+			toFull: .22,
+			toCentre: .16,
+			toOther: .1,
+			follow: 24,
+			turn: 24,
+			reach: .88,
+			curve: .55
+		},
+		{
+			name: "Normal",
+			toFull: .16,
+			toCentre: .13,
+			toOther: .07,
+			follow: 38,
+			turn: 34,
+			reach: .95,
+			curve: .4
+		},
+		{
+			name: "Sharp",
+			toFull: .12,
+			toCentre: .1,
+			toOther: .04,
+			follow: 60,
+			turn: 48,
+			reach: 1,
+			curve: .25
+		}
+	],
+	standard: 2,
+	stickZone: .06,
+	touchZone: .03,
+	calmFrom: 150,
+	calmTo: 340,
+	calmShare: .86,
+	grip: 1.55,
+	downforce: 4.4,
+	corner: 1.24,
+	rear: 1.08,
+	tyre: .45,
+	build: .8,
+	hold: 150,
+	slideFrom: .07,
+	rain: .8,
+	brakeFast: 5.2,
+	brakeSlow: 3.4,
+	brakeFull: 300,
+	brakeKeep: .8,
+	traction: 1.1,
+	spring: 1.4,
+	rollBar: 170,
+	kerb: .25,
+	rivals: 1.03,
+	camera: 330
+};
+const formula$ = {
+	get formulaFeel() {
+		return formulaFeel;
+	},
+	set formulaFeel(to) {
+		formulaFeel = to;
+	}
+};
+let formulaFeel = formula36.standard;
+try {
+	const n = localStorage.rushSteerFormula;
+	if ([
+		"0",
+		"1",
+		"2"
+	].includes(n)) formulaFeel = +n;
+} catch {}
+const formulaSet = () => formula36.steering[formulaFeel];
+const formulaRoad = () => lightIndex === 2 ? formula36.rain : 1;
+function formulaReach(speed) {
+	const t = Math.min(1, Math.max(0, (speed * 3.6 - formula36.calmFrom) / (formula36.calmTo - formula36.calmFrom)));
+	return formulaSet().reach * (1 - (1 - formula36.calmShare) * t * t * (3 - 2 * t));
+}
+function formulaStick(raw, zone) {
+	const a = Math.min(1, Math.max(0, (Math.abs(raw) - zone) / (1 - zone))), c = formulaSet().curve;
+	return Math.sign(raw) * a * (1 - c + c * a * a);
+}
+function formulaSteer(st, input, keyb, dt) {
+	const s = formulaSet();
+	if (!keyb && input) return st + (input - st) * (1 - Math.exp(-s.follow * dt));
+	let t = dt;
+	if (st * input <= 0 && st) {
+		const back = input ? s.toOther : s.toCentre, need = Math.abs(st) * back;
+		if (need > t) return st - Math.sign(st) * t / back;
+		t -= need;
+		st = 0;
+	}
+	const r = t / (Math.abs(input) < Math.abs(st) ? s.toCentre : s.toFull);
+	return Math.abs(input - st) <= r ? input : st + Math.sign(input - st) * r;
+}
+const formulaBrake = (speed) => formula36.brakeSlow + (formula36.brakeFast - formula36.brakeSlow) * Math.min(1, speed * 3.6 / formula36.brakeFull) ** 1.5;
+
 // src/cars/physics.js
 const step36 = 1 / 240;
 const vehicles = [
@@ -12653,22 +12755,15 @@ const stiff = [
 	.86
 ];
 function steerStep(st, input, speed, q, d, keyb, gain, dt) {
+	if (d.f1) return formulaSteer(st, input, keyb, dt);
 	if (keyb || !input) {
-		if (d.f1) {
-			const r = keyRate36(st, input, speed, q.slide) * gain * dt * 2.3;
-			return Math.abs(input - st) <= r ? input : st + Math.sign(input - st) * r;
-		}
 		const f = sat36((speed - 12) / 60), r = (!input ? 17 - 3 * f : st * input < 0 ? 21 - 5 * f : 7 - 3 * f + (9 - 3 * f) * Math.abs(st)) * gain * dt;
 		return Math.abs(input - st) <= r ? input : st + Math.sign(input - st) * r;
 	}
 	const fast = sat36(speed / 75);
-	return st + (input - st) * (1 - Math.exp(-(d.f1 ? 38 : input * st < 0 ? 70 - 8 * fast : 60 - 8 * fast) * gain * dt));
+	return st + (input - st) * (1 - Math.exp(-(input * st < 0 ? 70 - 8 * fast : 60 - 8 * fast) * gain * dt));
 }
 const keen36 = (d) => d.keen || (d.keen = sat36(1.16 - (d.mass - 1150) / 4200 - Math.max(0, d.cg - .46) * .9, .8, 1.15));
-function keyRate36(now, goal, speed, slide) {
-	const f = sat36((speed - 12) / 55), r = !goal ? 6 - 1.6 * f : now * goal < 0 ? 8.4 - 3.2 * f : 4.9 - 2.7 * f;
-	return r + (8.2 - r) * .55 * slide;
-}
 const brakeHelp = [
 	2.3,
 	2.2,
@@ -12746,13 +12841,14 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 		q.live = 1;
 		for (let i = 0; i < 4; i++) W[i].w = speed / radii[id][i < 2 ? 0 : 1];
 	}
-	const u = speed, U = Math.abs(u), V = Math.hypot(u, q.vy), dir = u < -.05 ? -1 : 1, level = assist.preset, f1 = !!d.f1, firm = f1 ? 1 : stiff[level] + (1 - stiff[level]) * q.slide, pkF = peakFront * firm, pkR = peakRear * firm, tc = f1 ? 2 : assist.tc, esc = f1 ? 2 : assist.esc, help = [
+	const u = speed, U = Math.abs(u), V = Math.hypot(u, q.vy), dir = u < -.05 ? -1 : 1, level = assist.preset, f1 = !!d.f1, firm = f1 ? 1 - (1 - formula36.tyre) * sat36((V - 5) / 9) : stiff[level] + (1 - stiff[level]) * q.slide, pkF = peakFront * firm, pkR = peakRear * firm, tc = f1 ? 2 : assist.tc, esc = f1 ? 2 : assist.esc, help = [
 		1,
 		.8,
 		0
 	][level];
 	if (level < 2 && pedal > .05 && (V > 2 || awd > 0)) gas *= 1 - sat36(pedal * 2);
 	const beta = Math.atan2(q.vy, Math.max(1.5, U)), brakeHand = !!hand && V > .4;
+	const ask1 = f1 ? steering * formulaReach(V) : 0, wet = f1 ? formulaRoad() : 1;
 	if (level < 2 && !flying && dir > 0 && !f1) {
 		if (!q.slideOn) {
 			if (V > 6.5 && (brakeHand && Math.abs(steering) > .12 || Math.abs(beta) > .24 && gas > .45 && q.r * beta < 0)) {
@@ -12797,36 +12893,36 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 	const clutchRpm = 840 + gas * d.red * (level === 2 ? .446 : .62), n = Math.max(clutchRpm * sat36(1.6 - U / 14), wheelRpm * gears[q.index], 820);
 	const free = 820 + gas * d.red * .8, goal = brakeHand ? free : Math.min(n, d.red * 1.02);
 	q.rpm += (goal - q.rpm) * (1 - Math.exp(-dt * (goal > q.rpm ? brakeHand ? 11 : 30 : 15)));
-	const want = breathes[id] ? 1 : gas * sat36((n - 900) / (d.peak * .9));
+	const want = breathes[id] || f1 ? 1 : gas * sat36((n - 900) / (d.peak * .9));
 	q.spool += (want - q.spool) * (1 - Math.exp(-dt * (want > q.spool ? 5.5 : 7)));
 	const cutoff = 1 - sat36((n / d.red - .992) / .034);
 	q.limT = n > d.red * .996 && gas > .2 ? (q.limT || 0) + dt : 0;
 	q.limiter = q.limT > .03 && q.limT * 13 % 1 < .42 ? .02 : 0;
-	const breath = breathes[id] ? 1 : .72 + .28 * q.spool;
+	const breath = breathes[id] || f1 ? 1 : .72 + .28 * q.spool;
 	const engine = gas * torqueAt(d, Math.min(n, d.red)) * breath * cutoff * (q.shift > 0 ? level === 2 ? .04 : .42 : 1);
 	const drive = (brakeHand ? 0 : engine) * ratio * wheelEff[id] * pull * (1 + (paceOf[id] - 1) * sat36(U / 24)) * sat36((d.maxK / 3.6 - u) * 12);
 	const coast = gas < .05 && !brakeHand && U > 1 ? -dir * d.nm * .075 * sat36(q.rpm / 3e3) * ratio : 0;
 	const lowGear = sat36((V - 4) / 10), bf = dir > 0 ? Math.atan2(q.vy + a * q.r, Math.max(3, U)) : 0, catching = bf * steering > 0;
-	const trail0 = [
+	const trail0 = f1 ? 1 : [
 		.95,
 		.92,
-		f1 ? .62 : .85
+		.85
 	][level], trail = trail0 + (1 - trail0) * Math.max(q.slide, level < 2 ? 1 - sat36((V - 9) / 14) : 0);
 	const ask36 = Math.abs(steering), wheel36 = level < 2 ? Math.sign(steering) * (.9 * (1 - Math.sqrt(1 - .96 * Math.min(1, ask36))) / .8 + .1 * ask36) : steering;
-	const near36 = !f1 && level < 2, x36 = Math.min(1, ask36), wheelSlip = near36 ? wheel36 * q.slide + (1 - q.slide) * Math.sign(steering) * (.96 * (1 - Math.sqrt(1 - .97 * x36)) / .827 + .04 * x36) : wheel36;
-	let rack = dir > 0 ? wheelSlip * (.6 * (1 - lowGear) + lowGear * ((1.14 - .2 * sat36((V - 30) / 50)) * pkF + (catching ? .12 * Math.min(1, Math.abs(bf) * 3) : 0))) + bf * trail * sat36(V / 6) : steering * .5;
-	q.lock += (sat36(rack, -.66, .66) - q.lock) * (1 - Math.exp(-dt * (f1 ? 60 : near36 ? 72 : 38)));
-	const turnLoad = q.ay * cg / 9.81, foreLoad = q.ax * cg / (9.81 * L), spring = springRate[id], rollbar = id === 2 ? 72 : 43, aero = .6125 * U * U * d.down, off = surface === 1 ? offRoad[id] || .76 : surface ? gravelGrip(id) : 1;
+	const near36 = !f1 && level < 2, x36 = Math.min(1, ask36), wheelSlip = f1 ? Math.sign(ask1) * (1 - Math.sqrt(1 - .985 * Math.min(1, Math.abs(ask1)))) : near36 ? wheel36 * q.slide + (1 - q.slide) * Math.sign(steering) * (.96 * (1 - Math.sqrt(1 - .97 * x36)) / .827 + .04 * x36) : wheel36;
+	let rack = dir > 0 ? wheelSlip * (.6 * (1 - lowGear) + lowGear * ((f1 ? 1 : 1.14 - .2 * sat36((V - 30) / 50)) * pkF + (catching && !f1 ? .12 * Math.min(1, Math.abs(bf) * 3) : 0))) + bf * trail * sat36(V / 6) : steering * .5;
+	q.lock += (sat36(rack, -.66, .66) - q.lock) * (1 - Math.exp(-dt * (f1 ? 120 : near36 ? 72 : 38)));
+	const turnLoad = q.ay * cg / 9.81, foreLoad = q.ax * cg / (9.81 * L), spring = springRate[id] * (f1 ? formula36.spring : 1), rollbar = f1 ? formula36.rollBar : id === 2 ? 72 : 43, aero = .6125 * U * U * d.down, off = (surface === 1 ? offRoad[id] || .76 : surface ? gravelGrip(id) : 1) * wet;
 	const share = level < 2 ? awd * (1 - .75 * Math.abs(steering)) : awd;
-	const calm = !f1 && level === 2, holdFront = calm ? .97 : 1, holdRear = calm && !brakeHand ? 1.16 : 1;
-	let capSum = 0, forceX = 0, forceY = 0, yaw = 0, skid = 0, absOn = 0, impact = 0, burn = 0;
+	const calm = !f1 && level === 2, holdFront = calm ? .97 : 1, holdRear = f1 ? formula36.rear : calm && !brakeHand ? 1.16 : 1;
+	let capSum = 0, capFront = 0, forceX = 0, forceY = 0, yaw = 0, skid = 0, absOn = 0, impact = 0, burn = 0;
 	const spun = W.map((w) => w.w), high = W.map((w) => w.height);
 	for (let i = 0; i < 4; i++) {
 		const w = W[i], front = i < 2, side = i % 2 ? -1 : 1, lat = ax[front ? 0 : 1] * side, arm = front ? a : -b, R = radii[id][front ? 0 : 1];
 		const fraction = front ? f : 1 - f, ratioLoad = (fraction + (front ? -foreLoad : foreLoad)) * .5 - side * turnLoad * fraction / (2 * Math.abs(lat)), base = m * 9.81 * fraction * .5;
 		const height = road ? road(lat, front ? ax[2] : -ax[3]) : 0;
 		if (w.road !== null && Math.abs(height - w.road) > .055 && !flying) {
-			const kick = sat36(U / 47) * Math.sign(height - w.road);
+			const kick = sat36(U / 47) * Math.sign(height - w.road) * (f1 ? formula36.kerb : 1);
 			w.dz += kick * 1.38;
 			impact = Math.max(impact, Math.abs(kick));
 			forceX -= dir * m * Math.abs(kick) * .355 / dt;
@@ -12847,21 +12943,22 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 			1.06,
 			1
 		][level];
-		const capX = grip * bite * d.brakes * (pedal ? 1.09 * brakeHelp[level] : wheelBite[id]), capY = grip * d.mu * 1.084 * (f1 ? 1.24 : cornerHelp[level]) * (front ? holdFront : holdRear);
+		const capX = grip * bite * d.brakes * (pedal ? 1.09 * brakeHelp[level] : wheelBite[id]), capY = grip * d.mu * 1.084 * (f1 ? formula36.corner : cornerHelp[level]) * (front ? holdFront : holdRear);
 		capSum += capY;
+		if (front) capFront += capY;
 		const ref = Math.max(Math.abs(long), 3), sy = -across / ref / (front ? pkF : pkR);
 		const split = front ? share : 1 - share;
 		let torque = (drive + coast) * split * .5;
 		if (split) {
 			torque += sat36((spun[i ^ 1] - w.w) * 70, -1, 1) * (60 + .3 * Math.abs(torque));
 			if (tc && torque > 0 && !q.slideOn && dir > 0) {
-				const room = capX * R * Math.sqrt(Math.max(tc === 2 ? .1 : .34, 1 - Math.min(1, sy * sy * (tc === 2 ? 1 : .85))));
+				const room = f1 ? capX * R * Math.sqrt(Math.max(.08, 1 - formula36.traction * Math.min(1, sy * sy))) : capX * R * Math.sqrt(Math.max(tc === 2 ? .1 : .34, 1 - Math.min(1, sy * sy * (tc === 2 ? 1 : .85))));
 				torque = Math.min(torque, room * (tc === 2 ? .97 : 1.03));
 			}
 		}
-		let stop = pedal * m * 9.81 * brakeForce[level] * (front ? f + .205 : 1 - f - .205) * .5 * R;
+		let stop = pedal * m * 9.81 * (f1 ? formulaBrake(V) * wet : brakeForce[level]) * (front ? f + .205 : 1 - f - .205) * .5 * R;
 		if ((assist.abs || f1) && V > 1.2) {
-			const ask = level < 2 ? Math.min(1, Math.max(Math.abs(steering) * (front ? 1 : .85), Math.abs(sy) * .95)) : 0, most = capX * R * (assist.abs === 2 ? .985 : 1.04 - .06 * ask) * Math.sqrt(1 - (near36 ? .8 : .75) * ask * ask);
+			const ask = level < 2 || f1 ? Math.min(1, Math.max(Math.abs(f1 ? ask1 : steering) * (front ? 1 : .85), Math.abs(sy) * .95)) : 0, most = capX * R * (assist.abs === 2 ? .985 : 1.04 - .06 * ask) * Math.sqrt(1 - (near36 ? .8 : f1 ? formula36.brakeKeep : .75) * ask * ask);
 			if (stop > most) {
 				if (stop > capX * R) absOn = 1;
 				stop = most;
@@ -12944,8 +13041,8 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 		}
 		nudge = grip36 * (1 - q.slide) + hold * q.slide;
 		if (f1) {
-			const A = capSum / m, goal = steering * Math.min(V * .46 / L, .95 * A / V), most = (Math.abs(latAcc) + .42 * A) / V, over = beta - sat36(beta, -.1, .1);
-			nudge = sat36((sat36(goal, -most, most) - q.r) * 30 * sat36((V - 2) / 4), -60, 60) + over * 150;
+			const A = capFront / (m * f), goal = ask1 * Math.min(V * .46 / L, .97 * A / V), most = (Math.abs(latAcc) + formula36.build * A) / V, over = beta - sat36(beta, -formula36.slideFrom, formula36.slideFrom);
+			nudge = sat36(((sat36(goal, -most, most) - q.r) * formulaSet().turn - yaw / inertiaZ * .6) * sat36((V - 2) / 4), -90, 90) + over * formula36.hold;
 		}
 	}
 	q.r = sat36(q.r + (yaw / inertiaZ + nudge - q.r * [
@@ -13082,7 +13179,7 @@ const chase = {
 	knock: 0
 };
 function cameraStep(dt, speed) {
-	const goal = course + slip * (.46 - .1 * chassis.slide), gap = Math.atan2(sin(goal - camDir), cos(goal - camDir)), k = 58 - 30 * chassis.slide - 38 * donutMix;
+	const goal = course + slip * (.46 - .1 * chassis.slide), gap = Math.atan2(sin(goal - camDir), cos(goal - camDir)), k = (vehicles[model].f1 ? formula36.camera : 58) - 30 * chassis.slide - 38 * donutMix;
 	chase.rate += (gap * k - chase.rate * 2 * Math.sqrt(k) * .94) * dt;
 	state$.camDir += chase.rate * dt;
 	if (abs(gap) > 2.6) {
@@ -26893,19 +26990,29 @@ function quality(d = 1) {
 		localStorage.rushVisual35 = qualityIndex;
 	} catch {}
 }
-function sensitivity(d = 1) {
-	feel = (feel + d) % 3;
-	$("feel").textContent = "Steering · " + [
+function feelLabel(f1 = !!vehicles[model].f1) {
+	$("feel").textContent = f1 ? "Formula steering · " + formula36.steering[formulaFeel].name : "Steering · " + [
 		"Gentle",
 		"Balanced",
 		"Sport"
 	][feel];
-	try {
-		localStorage.rushSteer = feel;
-	} catch {}
+}
+function sensitivity(d = 1) {
+	if (vehicles[model].f1) {
+		formula$.formulaFeel = (formulaFeel + d) % 3;
+		try {
+			localStorage.rushSteerFormula = formulaFeel;
+		} catch {}
+	} else {
+		feel = (feel + d) % 3;
+		try {
+			localStorage.rushSteer = feel;
+		} catch {}
+	}
+	feelLabel();
 }
 quality(0);
-sensitivity(0);
+feelLabel(false);
 
 // src/play/controller.js
 let hapticLevel = 2, hapticLast = new Map(), hapticPriority = new Map();
@@ -27580,10 +27687,10 @@ async function gyroToggle() {
 		}
 	}, 2500);
 }
-function gyroSteer(dt) {
+function gyroSteer(dt, rate = 10) {
 	let target = gyroOn && gyroReady && performance.now() - gyroSeen < 600 ? clamp((gyroValue - gyroNeutral) / 26, -1, 1) : 0;
 	target = Math.sign(target) * max(0, (abs(target) - .055) / .945);
-	gyroAxis = ease(gyroAxis, target, 10, dt);
+	gyroAxis = ease(gyroAxis, target, rate, dt);
 	return gyroAxis;
 }
 gyroLabel();
@@ -27921,6 +28028,7 @@ function choose(d) {
 	menu$.lift = 0;
 	menu$.inspectZoom = 1;
 	showCarName();
+	feelLabel();
 	repaint();
 }
 function showCarName() {
@@ -55424,8 +55532,8 @@ const carCat = [
 carCat.forEach((c, i) => {
 	if (c === "Formula" && vehicles[i]) Object.assign(vehicles[i], {
 		f1: true,
-		mu: 1.55,
-		down: 4.4
+		mu: formula36.grip,
+		down: formula36.downforce
 	});
 });
 const carFacts = (i) => {
@@ -56086,7 +56194,13 @@ function tickCar(dt) {
 	}
 	let stick = padAxis(gp, 0);
 	let key = +!!(keys.KeyD || keys.ArrowRight) - +!!(keys.KeyA || keys.ArrowLeft);
-	let input = key || padInput.axis || (mouseDrive.on ? abs(mouseDrive.x) > .035 ? mouseDrive.x : 0 : stick || gyroSteer(dt)), gain = [
+	const f1 = vehicles[model].f1;
+	let slide = padInput.axis;
+	if (f1) {
+		stick = formulaStick(stick, formula36.stickZone);
+		slide = formulaStick(slide, formula36.touchZone);
+	}
+	let input = key || slide || (mouseDrive.on ? abs(mouseDrive.x) > .035 ? mouseDrive.x : 0 : stick || gyroSteer(dt, f1 ? 26 : 10)), gain = [
 		.78,
 		1,
 		1.18
@@ -58538,7 +58652,7 @@ function routeLine(def) {
 	return R;
 }
 function speedPlan(R, id, skill = 1) {
-	const d = vehicles[id], N = R.n, g = 9.81, m = d.mass, mu = d.mu * .93 * skill * (R.loose ? gravelGrip(id) * .97 : 1), top = d.maxK / 3.6 * .97, air = .6125 * d.down / m, v = new Float32Array(N);
+	const d = vehicles[id], N = R.n, g = 9.81, m = d.mass, mu = d.mu * .93 * skill * (d.f1 ? formulaRoad() : 1) * (R.loose ? gravelGrip(id) * .97 : 1), top = d.maxK / 3.6 * .97, air = .6125 * d.down / m, v = new Float32Array(N);
 	for (let i = 0; i < N; i++) {
 		const k = abs(R.lk[i]);
 		v[i] = min(top, Math.sqrt(mu * g / max(k - mu * air, 1e-5)));
@@ -58780,7 +58894,7 @@ function startTrackRace(o = {}) {
 	track.mes = [track.me];
 	track.plans = [track.plan];
 	for (let i = 0; i < n; i++) {
-		const id = ids[i], q = o.grid ? humans + i : i, sk = skill[1] * (def.formula ? [
+		const id = ids[i], q = o.grid ? humans + i : i, sk = skill[1] * (def.formula ? formula36.rivals * [
 			.9,
 			.94,
 			.97,
@@ -58920,7 +59034,7 @@ function pilot(t, pace) {
 	for (let i = 0; i < 4; i++) lim = min(lim, plan[R.at(me.i + i + Math.round(abs(v) * .03))]);
 	lim *= pace;
 	if (vehicles[model].f1) {
-		const d = vehicles[model], A = (9.81 + .6125 * d.down * v * v / d.mass * .8) * d.mu * 1.3;
+		const d = vehicles[model], A = (9.81 + .6125 * d.down * v * v / d.mass * .8) * d.mu * 1.3 * formulaRoad() * formulaReach(abs(v));
 		state$.steer = clamp(v * v * k / A * 1.04 + k * 4 * clamp(1.4 - v / 14), -1, 1);
 	} else {
 		const f = v * v * abs(k) / 9.81 / (1.2 * vehicles[model].mu);
@@ -58933,6 +59047,14 @@ function pilot(t, pace) {
 }
 function trackSlow(dt) {
 	const t = track, R = t.R, me = t.me, go = t.phase !== "grid";
+	const wet = formulaRoad();
+	if (!split?.on && wet !== (t.wet ?? wet)) {
+		for (const b of t.bots) if (vehicles[b.car.model].f1) b.plan = speedPlan(R, b.car.model, b.sk);
+		const cars36 = split ? split.models : [model];
+		t.plans = t.plans.map((p, i) => vehicles[cars36[i]].f1 ? speedPlan(R, cars36[i], .93) : p);
+		t.plan = t.plans[0];
+	}
+	t.wet = wet;
 	routeSeek(R, me, px, pz);
 	me.far = hypot(R.px[me.i] - px, R.pz[me.i] - pz);
 	if (go && me.end == null) {
