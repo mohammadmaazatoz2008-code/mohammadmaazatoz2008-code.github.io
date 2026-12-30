@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 7028995f8e96de35
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 1cd7d069a394c511
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -142,18 +142,19 @@ function loadMap(unit, name, path, col, repeat = false) {
 		gl.activeTexture(gl.TEXTURE0);
 	});
 }
-const shared = `#version 300 es
+const shared$1 = `#version 300 es
 precision highp float;
-uniform vec3 eye,side,up,fwd,offset,tint;
+uniform vec3 eye,side,up,fwd,offset,tint,base,shift; // base: middle of a far-away mesh, shift: where that middle is seen from the car
 uniform vec4 lens,state,action,bodyMotion,viewInfo,driver,clockState,passData,airRotation;
 uniform vec3 sun;
 uniform float snowfall;
+uniform vec2 sunSnap;
 uniform vec4 gait;
 uniform vec4 weather,fit,rubber,heat,angles36,spin36,travel36,size36;
 vec3 sunCoord(vec3 q){
  vec3 u=normalize(cross(sun,vec3(0.,1.,0.)));
  vec3 v=cross(u,sun);
- return vec3(dot(q,u)/51.,dot(q,v)/42.,dot(q,-sun)/184.);
+ return vec3((dot(q,u)+sunSnap.x)/51.,(dot(q,v)+sunSnap.y)/42.,dot(q,-sun)/184.);
 }
 `;
 
@@ -186,8 +187,8 @@ precision highp float;precision highp int;precision highp sampler2D;precision hi
 #define DEPTHZ(w) ${clipExt ? "NEARZ" : "(2.*NEARZ-(w))"}
 #define DEPTHF ${clipExt ? "1e-7" : "(2e-7-1.)"}
 #define SUNZ(z) ${clipExt ? "((z)*.5+.5)" : "(z)"}
-` + shared.replace(/^#version 300 es\s*precision highp float;/, "").replace("dot(q,-sun)/184.", "dot(q,-sun)/600.") + frameBlock;
-const sharedAny = compact ? shared + `
+` + shared$1.replace(/^#version 300 es\s*precision highp float;/, "").replace("dot(q,-sun)/184.", "dot(q,-sun)/600.") + frameBlock;
+const sharedAny = compact ? shared$1 + `
 vec4 clipAt(vec3 c){return vec4(c.xy,c.z*1.000009-.252,c.z);}
 vec4 farClip(vec2 p){return vec4(p,.99999982,1.);}
 vec4 sunClip(vec3 q){return vec4(sunCoord(q),1.);}
@@ -544,11 +545,11 @@ float drops(vec2 p,out vec2 g){ // rings from raindrops
 void road(float k,vec3 r,float D,vec3 n){
  vec2 t=k==7.?vec2(L.x,L.z-state.w):(k==15.||k==39.)?L.xy:L.xz;
  if(k==15.||k==39.){Dx=Lx.xy;Dy=Ly.xy;}
- float x=abs(t.x),lane=abs(mod(t.x,4.)-2.),scale=max(length(Dx),length(Dy));
+ float plain=k==15.?step(.5,M.r):0.,x=abs(t.x),lane=abs(mod(t.x,4.)-2.),scale=max(length(Dx),length(Dy));
  Tx a=txWide(0.,t,1./3.2);
  float streak=noise(t*vec2(1.7,.045)),macro=noise(t*.07)*.55+streak*.45;
  float wheel=(k==15.||k==39.)?abs(lane-1.09):abs(abs(mod(t.x+2.,4.)-2.)-1.09);
- float rubber=k==16.?0.:(1.-smoothstep(.06,.62,wheel))*(.55+.45*noise(t*vec2(.8,.12)));
+ float rubber=k==16.||k==15.&&M.r>.5?0.:(1.-smoothstep(.06,.62,wheel))*(.55+.45*noise(t*vec2(.8,.12)));
  vec3 c=a.a/.1784*mix(.066,.112,macro);float rough=mix(.9,.72,rubber)*mix(.92,1.05,a.r),film=0.,pud=0.;
  vec2 tn=a.n;
  float age=smoothstep(.56,.70,noise(t*.027+9.)*.7+noise(t*.21)*.3);
@@ -559,14 +560,14 @@ void road(float k,vec3 r,float D,vec3 n){
   float m=smoothstep(-.02,.02,min(e.x,e.y)),s=(1.-smoothstep(.0,.05+scale,abs(min(e.x,e.y))));c=mix(c,c*.72,m*.8);c=mix(c,vec3(.022),s*.7);rough=mix(rough,.8,m);}}
  c*=mix(1.,.80,rubber*.8);
  // expansion joints and oil drips between the wheel tracks
- float oil=(1.-smoothstep(.0,.5,abs(lane-0.)))*smoothstep(.5,.8,noise(t*vec2(1.1,.17)+5.));if(k!=16.)c*=1.-.32*oil;
+ float oil=(1.-smoothstep(.0,.5,abs(lane-0.)))*smoothstep(.5,.8,noise(t*vec2(1.1,.17)+5.));if(k!=16.)c*=1.-.32*oil*(1.-plain);
  float stripe=line(lane,.075,scale*.5+.006)*(1.-step(3.65,mod(t.y,11.))),shoulder=line(x-9.55,.1,scale*.5+.006);
  if(k==15.||k==39.){
   stripe=max(max(line(x-.16,.055,scale*.5+.006),0.),line(x-4.,.075,scale*.5+.006)*(1.-step(3.8,mod(t.y,11.))));
   shoulder=line(x-L.z+.65,.09,scale*.5+.006);
  }
  vec3 yellow=vec3(.82,.42,.03),white=vec3(.74,.74,.70);vec3 ink=white;float mark=0.;
- if(k==15.){ink=mix(white,yellow,step(x,1.));mark=max(stripe,shoulder);}
+ if(k==15.){ink=mix(white,yellow,step(x,1.));mark=max(stripe,shoulder)*(1.-plain);}
  else if(k==39.){float e=line(x-L.z+.53,.1,.02),ch=1.-smoothstep(.43,.52,abs(mod(t.y-x*.72+3.,5.)-2.5));mark=max(e,step(L.z-1.18,x)*ch);ink=yellow;mark=max(mark,line(x,.09,.015)*.9);}
  else if(k==7.){mark=max(stripe,shoulder);ink=mix(white,yellow,step(9.,x));}
  else if(L.x>2200.){mark=0.;}
@@ -577,7 +578,7 @@ void road(float k,vec3 r,float D,vec3 n){
  float wear=smoothstep(.18,.62,a.h*.55+.5*noise(t*vec2(3.1,1.7))+.18*(1.-rubber));
  mark*=mix(.35,1.,wear);c=mix(c,ink*mix(.82,1.,a.h),mark);rough=mix(rough,.62,mark);
  float stud=abs(mod(t.y+5.5,11.)-5.5),edgeMark=(k==15.||k==39.)?abs(x-L.z+1.02):abs(x-9.21);vec3 glow=vec3(0.);
- if(edgeMark<.061&&stud<.093&&k!=16.){c=vec3(.5,.38,.12);glow=vec3(1.4,.9,.3)*misc.y*exp(-D*.02);}
+ if(edgeMark<.061&&stud<.093&&k!=16.&&plain<.5){c=vec3(.5,.38,.12);glow=vec3(1.4,.9,.3)*misc.y*exp(-D*.02);}
  // water
  if(misc.x>.01&&k!=39.){
   float low=noise(t*.19)*.5+noise(t*.83)*.32+(1.-a.h)*.10+.12*rubber;
@@ -593,8 +594,8 @@ void road(float k,vec3 r,float D,vec3 n){
  if(misc.y>.02&&passData.x!=2.)s.e+=c*vec3(3.2,.08,.03)*exp(-abs(abs(uv.x)-.67)*1.7-abs(uv.y-2.7)*.75)*(.16+action.z*1.7)*misc.y;
  if(snowfall>0.){ // ploughed by the traffic: two dark wet wheel tracks in every lane, slush between them, banks along the kerb
   float px=abs(Dx.x)+abs(Dy.x),n1=noise(t*vec2(.9,.16)),n2=noise(t*3.7),wide=.44+.22*n1,tr=(1.-smoothstep(wide*.55,wide+.20,wheel+.20*(n2-.5)))*(.52+.44*smoothstep(.22,.62,noise(t*vec2(.42,.035)+3.)*.7+n1*.3));
-  tr=max(tr,.30*smoothstep(1.2,.6,wheel));if(k==16.)tr=.30+.42*smoothstep(.36,.64,noise(t*.12)*.6+n1*.4);
-  tr=mix(tr,.40,smoothstep(.25,1.1,px));float bank=k==16.?0.:smoothstep(.95,.25,(k==7.?9.55:L.z)-x+.5*(n1-.5));tr*=1.-bank;
+  tr=max(tr,.30*smoothstep(1.2,.6,wheel));if(k==16.||plain>.5)tr=.30+.42*smoothstep(.36,.64,noise(t*.12)*.6+n1*.4);
+  tr=mix(tr,.40,smoothstep(.25,1.1,px));float bank=k==16.||plain>.5?0.:smoothstep(.95,.25,(k==7.?9.55:L.z)-x+.5*(n1-.5));tr*=1.-bank;
   snowMask=smoothstep(.10,.78,1.-tr+.30*(n2-.5)+.30*(.5-a.h));snowDirt=(1.-bank)*clamp(.12+tr*.95,0.,1.);
  }
  S=s;SN=nb;G=packG(nn,s.r,s.r<.62?mix(.12,.26,smoothstep(.6,.1,s.r)):0.);
@@ -1015,7 +1016,7 @@ if(m.w>=62.&&m.w<=65.){
  q.yz=rot(angle)*(q.yz-vec2(joint,0.))+vec2(joint,0.);
 }
 if(gait.y>.1)q*=gait.y;
-if(m.w==31.&&viewInfo.w<0.){q.xz*=1.65;q.y*=1.32;float gulf=1.-(1.-smoothstep(.1,.5,q.x/max(length(q.xz),1.)))*(1.-state.w);q.y=q.y*(1.-gulf)-70.*gulf;}if(m.w==31.&&state.y==1.)q.y=-q.y-.94;N=n;M=m;L=p;bool mk4=m.w>=128.;if(mk4)M.w-=128.;
+if(m.w==31.&&viewInfo.w<0.){q.xz*=1.65;q.y*=1.32;float gulf=1.-(1.-smoothstep(.1,.5,q.x/max(length(q.xz),1.)))*(1.-state.w);q.y=q.y*(1.-gulf)-70.*gulf;}if(m.w==31.&&state.y==1.)q.y=-q.y-.94;N=n;M=m;L=p;L.xz+=base.xy;bool mk4=m.w>=128.;if(mk4)M.w-=128.;
 if(m.w==99.){gl_Position=farClip(p.xy);P=eye+fwd+side*(p.x-lens.z)/lens.x+up*(p.y-lens.w)/lens.y;return;}
 if(M.w>=80.&&M.w<=84.){
  bool front=gl_InstanceID<2;float scale36=front?size36.x:size36.y;
@@ -1058,7 +1059,7 @@ if(bodyMotion.w>0.&&airRotation.w>0.){
 }
 q.xz=rot(state.x)*q.xz;N.xz=rot(state.x)*N.xz;
 if(m.w==58.)q+=side*n.x+up*n.y;
-q+=offset;if(m.w==15.||m.w==39.||m.w==58.)L=n;
+q+=base.z>.5?shift:offset;if(m.w==15.||m.w==39.||m.w==58.)L=n;
 float d=max(0.,-q.z);
 if(viewInfo.w>0.&&m.w!=31.){
  q.x+=22.*(sin(state.y+d/108.)-sin(state.y)-cos(state.y)*d/108.)+6.*(sin(state.z+d/64.)-sin(state.z)-cos(state.z)*d/64.);
@@ -1665,13 +1666,14 @@ function movieColours(d = 1) {
 }
 
 // src/graphics/phone-shader.js
-const compactFS = shared + `
+const compactFS = shared$1 + `
 in vec3 P,N,L;flat in vec4 M;out vec4 outColor;
 uniform highp sampler2D cliffs;uniform float movie;
 ` + movieGL + `
 // These simple shaders have flatter, darker colours, so the tinted looks are gentler here.
 vec3 filmed(vec3 c){return mix(c,movieLook(c,movie),movie>3.5?1.:.62);}
 float hash(vec2 st){vec3 q=fract(st.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float soft(vec2 a){vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 vec3 env(vec3 d){
  float glow=pow(max(dot(d,sun),0.),14.);
  vec3 hz=mix(vec3(.67,.815,.88),vec3(.985,.61,.38),weather.x);
@@ -1739,7 +1741,7 @@ void main(){
   float grain=hash(floor(t*57.));
   c=vec3(.182,.192,.208)*(.84+.27*grain);
   c+=vec3(.084,.072,.056)*rain*sin(9.*t.x+.15*t.y)*smoothstep(3.,31.,dist);
-  if(k!=16.){
+  if(k!=16.&&!(k==15.&&M.r>.5)){
    c=mix(c,vec3(.83,.84,.781),max(dashed,1.-smoothstep(.065,.127,abs(x-edge))));
    if(k!=7.)c=mix(c,vec3(.973,.705,.237),1.-smoothstep(.071,.13,x));
   }
@@ -1801,7 +1803,7 @@ void main(){
   vec2 w=(P-offset).xz;bool body=k==1.||k==20.||k==45.||k==60.;if(body)w=L.xz*2.3;
   float m=hash(floor(w*7.))*.35+hash(floor(w*1.7))*.65,s=k==32.?.55+.4*m:k==66.||k==33.||k==34.||k==61.||k==62.?.90*smoothstep(-.45,.55,n.y+.35*(m-.5)):smoothstep(.55,.85,n.y+.25*(m-.5));
   if(k==15.||k==39.||k==7.){float x=abs(k==7.?L.x:L.x),q=abs(abs(mod(x,4.)-2.)-1.09),e=(k==7.?9.55:L.z)-x;s=mix(smoothstep(.18,.62,q),.55,smoothstep(35.,140.,dist))*.82;s=max(s,smoothstep(.9,.3,e));}
-  if(k==16.)s=.55+.35*m;
+  if(k==16.||k==15.&&M.r>.5)s=.50+.45*soft(w*.9);
   if(body)s*=bodyMotion.w>.5?.35:.85;
   c=mix(c,vec3(.89,.92,.96)*(.90+.10*lit),snowfall*s);}
  c*=mix(vec3(1.),mix(vec3(.47,.59,.815),vec3(1.),emissive),night);
@@ -1878,12 +1880,13 @@ function program(vsrc, fsrc, tag) {
 		p,
 		list,
 		tag,
-		n: null
+		n: null,
+		layers: /location=2\)\s*out/.test(fsrc) ? 3 : /location=1\)\s*out/.test(fsrc) ? 2 : 1
 	};
 }
 function ready(P) {
 	if (P.n) return P;
-	if (!gl.getProgramParameter(P.p, gl.LINK_STATUS)) throw Error(P.tag + ": " + P.list.map((s) => gl.getShaderInfoLog(s)).join(" ") + gl.getProgramInfoLog(P.p));
+	if (!gl.getProgramParameter(P.p, gl.LINK_STATUS)) throw Error(P.tag + ": " + (P.list.map((s) => gl.getShaderInfoLog(s)).join(" ") + gl.getProgramInfoLog(P.p)).replace(/WARNING.*\n?/g, ""));
 	P.n = [];
 	P.l = [];
 	P.seen = [];
@@ -1943,6 +1946,9 @@ uni("sunBox", 0, 0, 0, 0);
 uni("mvA", 1, 0, 0, 0);
 uni("mvB", 0, 0, 0, 0);
 uni("heat", 0, 0, 0, 0);
+uni("base", 0, 0, 0);
+uni("shift", 0, 0, 0);
+uni("sunSnap", 0, 0);
 const { sin, cos, abs, max, min, hypot, PI, exp } = Math, T = PI * 2, sub = (a, b) => a.map((x, i) => x - b[i]), unit = (a) => a.map((x) => x / (hypot(...a) || 1)), cross = ([x, y, z], [a, b, c]) => [
 	y * c - z * b,
 	z * a - x * c,
@@ -2149,13 +2155,13 @@ const pipe = compact ? null : (() => {
   float rr=length(p*vec2(pA.z/pA.w,1.));float rim=0.;if(pE.y<1.&&pE.x>0.){vec2 q=(uv-vec2(.5,.40))*vec2(pA.z/pA.w,1.);float rq=length(q),fade=(1.-pE.y)*(1.-pE.y)*pE.z,d=(rq-.04-pE.y*1.45)/(.030+.05*pE.y);uv-=q/max(rq,.05)*vec2(pA.w/pA.z,1.)*d*exp(-d*d)*.034*fade;rim=exp(-d*d*2.2)*fade;}
   vec3 drop=vec3(0.);if(weather.z>.5&&clockState.w<.5){drop=rainLens(p*vec2(pA.z/pA.w,1.),clockState.x)*(1.-.6*smoothstep(27.,103.,abs(driver.w)));uv=clamp(uv-drop.xy*.03,vec2(0.),vec2(1.));}
   vec4 c4=textureLod(tA,uv,0.);vec3 c=c4.rgb;
-  vec2 vel=textureLod(tC,uv,0.).xy*.5*pB.x;float len=length(vel*pA.zw);
+  vec2 vel=textureLod(tC,uv,0.).xy*.5*pB.x*smoothstep(.34,.80,abs(p.x)*pA.z/pA.w);float len=length(vel*pA.zw);
   if(len>1.5){vel*=min(1.,34./len);float zc=c4.a,j=ign(gl_FragCoord.xy)-.5,w=1.;vec3 s=c;
    for(int i=0;i<7;i++){vec4 t=textureLod(tA,uv+vel*((float(i)+.5+j)/7.-.5),0.);float k=(t.a<=zc*1.35+1e-6)?1.:0.;s+=t.rgb*k;w+=k;}c=s/w;}
   else{ // contrast-aware sharpening
    vec3 n=textureLod(tA,uv+vec2(0.,px.y),0.).rgb,s=textureLod(tA,uv-vec2(0.,px.y),0.).rgb,e=textureLod(tA,uv+vec2(px.x,0.),0.).rgb,w=textureLod(tA,uv-vec2(px.x,0.),0.).rgb;
    vec3 mn=min(c,min(min(n,s),min(e,w))),mx=max(c,max(max(n,s),max(e,w)));vec3 a=sqrt(clamp(min(mn,2.-min(mx,vec3(1.9)))/max(mx,vec3(.001)),0.,1.))*-pB.y;c=max(vec3(0.),(c+(n+s+e+w)*a)/(1.+4.*a));}
-  if(pE.x>.01){float m=smoothstep(.36,1.10,rr)*pE.x,j=ign(gl_FragCoord.xy);if(m>.004){vec3 a=vec3(0.);for(int i=0;i<8;i++){vec2 q=-p*m*.105*(float(i)+j)/8.;a+=vec3(textureLod(tA,uv+q*1.0,0.).r,textureLod(tA,uv+q*.93,0.).g,textureLod(tA,uv+q*.85,0.).b);}c=mix(c,a/8.,smoothstep(0.,.10,m));}}
+  if(pE.x>.01&&pB.x>0.){float m=smoothstep(.36,1.10,rr)*pE.x,j=ign(gl_FragCoord.xy);if(m>.004){vec3 a=vec3(0.);for(int i=0;i<8;i++){vec2 q=-p*m*.105*(float(i)+j)/8.;a+=vec3(textureLod(tA,uv+q*1.0,0.).r,textureLod(tA,uv+q*.93,0.).g,textureLod(tA,uv+q*.85,0.).b);}c=mix(c,a/8.,smoothstep(0.,.10,m));}}
   c+=vec3(.34,.03,.36)*rim;
   vec3 b=textureLod(tB,uv,0.).rgb;c=mix(c,b,pB.z);
   // shafts from an open sun
@@ -2451,7 +2457,10 @@ const pipe = compact ? null : (() => {
 				.67,
 				.58
 			][fxUp] * (qualityIndex ? 1 : .88) * (mode && !shooting ? scaleAuto : 1), w = max(160, Math.round(W * rs / 8) * 8), h = max(90, Math.round(H * rs / 8) * 8);
-			if (!S.low || S.low.w !== w || S.low.h !== h) lowSet(S, w, h);
+			if (!S.low || S.low.w !== w || S.low.h !== h) {
+				lowSet(S, w, h);
+				bind(0, reflection);
+			}
 			S.n++;
 			const j = S.n % (fxUp ? 24 : 12) + 1, J = [(halton(j, 2) - .5) * 2 / w, (halton(j, 3) - .5) * 2 / h];
 			S.cam = cam;
@@ -2682,6 +2691,23 @@ const mesh$ = {
 let data = [];
 const rayBoxes = [];
 let worldBuild = false, walls36 = null;
+function takeBase() {
+	let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+	for (let i = 0; i < data.length; i += 10) {
+		const x = data[i], z = data[i + 2];
+		if (x < a) a = x;
+		if (x > b) b = x;
+		if (z < c) c = z;
+		if (z > d) d = z;
+	}
+	const bx = Math.round((a + b) / 128) * 64, bz = Math.round((c + d) / 128) * 64;
+	if (!(abs(bx) + abs(bz) > 200) || data[9] === 99) return null;
+	for (let i = 0; i < data.length; i += 10) {
+		data[i] -= bx;
+		data[i + 2] -= bz;
+	}
+	return [bx, bz];
+}
 function uploadGeometry() {
 	if (!compact) {
 		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
@@ -2791,7 +2817,7 @@ function sortParts() {
 	return runs;
 }
 function mesh() {
-	const P = shaderFor(), runs = P === cityP && !compact ? sortParts() : null;
+	const P = shaderFor(), far = takeBase(), runs = P === cityP && !compact ? sortParts() : null;
 	let vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
 	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -2802,21 +2828,25 @@ function mesh() {
 		uni("offset", x, y, z);
 		uni("state", yaw, bend, curve, distance % 11e3);
 		uni("tint", ...rgb(color));
-		const q = passP(P);
-		if (runs && q === P) {
-			gl.bindVertexArray(vao);
-			for (const [p, a, n] of runs) {
-				sync(p);
-				gl.drawArrays(gl.TRIANGLES, a, n);
-			}
-			return;
+		if (far) {
+			const [bx, bz] = far, c = cos(yaw), s = sin(yaw);
+			uni("base", bx, bz, 1);
+			uni("shift", x + c * bx - s * bz, y, z + s * bx + c * bz);
 		}
-		sync(q);
+		const q = passP(P);
 		gl.bindVertexArray(vao);
-		gl.drawArrays(gl.TRIANGLES, 0, size);
+		if (runs && q === P) for (const [p, a, n] of runs) {
+			sync(p);
+			gl.drawArrays(gl.TRIANGLES, a, n);
+		}
+		else {
+			sync(q);
+			gl.drawArrays(gl.TRIANGLES, 0, size);
+		}
+		if (far) uni("base", 0, 0, 0);
 	};
 }
-function box(x, y, z, w, h, d, col, k = 0) {
+function box$1(x, y, z, w, h, d, col, k = 0) {
 	if (k === 8) {
 		if (!walls36?.tokyo) {
 			const q = Math.abs(Math.round(x * 7.13 + z * 3.77 + w * 5 + d * 11));
@@ -3252,7 +3282,7 @@ function manthey(rs = true) {
 				], .018);
 			}
 		}
-		box(s * .903, .12, 0, .121, .046, 1.88, 1382171, 35);
+		box$1(s * .903, .12, 0, .121, .046, 1.88, 1382171, 35);
 		for (let z of [-1.31, 1.31]) {
 			const rear = z > 0, x = rear ? 1.011 : .98;
 			line(seq(38, (t) => pt(profile(z + .396 * cos(t * PI))[1] - .004, .351 + .396 * sin(t * PI), z + .396 * cos(t * PI))), .009);
@@ -3420,7 +3450,7 @@ function manthey(rs = true) {
 		}
 		label("MANTHEY", (u, y) => pt(1.001, 1.191 + y, 2.157 - s * u), .0084, .006, 0xe8e8e3);
 	}
-	box(0, .159, 0, 1.41, .12, 4.27, dark);
+	box$1(0, .159, 0, 1.41, .12, 4.27, dark);
 	for (let s of [-1, 1]) {
 		let aft = (u, y, delta = 0) => [
 			s * u,
@@ -3505,8 +3535,8 @@ function manthey(rs = true) {
 			2.35
 		], .005, steel, 3, 8);
 	}
-	box(0, .404, 2.334, .512, .131, .024, 2697516, 0);
-	box(0, .404, 2.347, .486, .106, .004, 1119e3, 0);
+	box$1(0, .404, 2.334, .512, .131, .024, 2697516, 0);
+	box$1(0, .404, 2.347, .486, .106, .004, 1119e3, 0);
 	oval([
 		.345,
 		.339,
@@ -3520,7 +3550,7 @@ function manthey(rs = true) {
 		.048,
 		-.009
 	], .006, 0xafacac, 3, false);
-	box(0, .239, -2.31, 1.159, .228, .061, coal, 25);
+	box$1(0, .239, -2.31, 1.159, .228, .061, coal, 25);
 	for (let j of [-1, 1]) line([[
 		j * .13,
 		.34,
@@ -3638,21 +3668,21 @@ function manthey(rs = true) {
 				P(a, .926, .47)
 			], .022, 0xc11822, 5);
 		}
-		box(s * .36, .487, -.062, .361, .106, .526, 1316123);
-		box(s * .36, .721, .224, .334, .464, .124, 1184794);
-		box(s * .36, 1.017, .296, .227, .216, .13, 1513501);
+		box$1(s * .36, .487, -.062, .361, .106, .526, 1316123);
+		box$1(s * .36, .721, .224, .334, .464, .124, 1184794);
+		box$1(s * .36, 1.017, .296, .227, .216, .13, 1513501);
 		line([
 			P(.647, .65, .604),
 			P(.609, 1.135, .504),
 			P(.578, 1.196, -.128)
 		], .022, 5593185, 3);
 		rod(P(.594, .606, .735), P(-.596, 1.144, .593), .022, 7829889, 3);
-		box(.824 * s, .674, -.014, .064, .266, 1.22, 1447452);
+		box$1(.824 * s, .674, -.014, .064, .266, 1.22, 1447452);
 		line([P(.784, .783, -.66), P(.784, .754, .571)], .006, 0xb81825, 5);
 	}
-	box(0, .749, -.753, 1.61, .164, .304, 1513242);
-	box(0, .756, -.586, .392, .139, .021, 329227);
-	box(0, .48, -.183, .221, .179, .803, 1381914);
+	box$1(0, .749, -.753, 1.61, .164, .304, 1513242);
+	box$1(0, .756, -.586, .392, .139, .021, 329227);
+	box$1(0, .48, -.183, .221, .179, .803, 1381914);
 	rod([
 		0,
 		.542,
@@ -3698,7 +3728,7 @@ function manthey(rs = true) {
 		.823,
 		-.421
 	], .013, bronze, 5, 12);
-	box(0, 1.121, -.416, .249, .069, .033, dark);
+	box$1(0, 1.121, -.416, .249, .069, .033, dark);
 	for (let s of [-1, 1]) {
 		let p = (x, y, z) => [
 			s * x,
@@ -3917,12 +3947,12 @@ function palm(x, z, h) {
 }
 for (let s of [-1, 1]) {
 	for (let i = 0; i < 32; i += 4) {
-		box(s * 10.62, .37, i, .142, .786, .155, 6447197);
-		box(s * 10.57, .53, i, .156, .254, 4.024, 9474702);
-		box(s * 10.51, .65, i, .112, .041, 4.022, 0xded8cd);
-		box(s * 10.51, .411, i, .116, .051, 4.022, 4737610);
-		box(s * 10.429, .534, i, .024, .09, .228, 0xffb557, 5);
-		box(s * 10.294, .033, i, .24, .06, 3.99, 0xe5ceac);
+		box$1(s * 10.62, .37, i, .142, .786, .155, 6447197);
+		box$1(s * 10.57, .53, i, .156, .254, 4.024, 9474702);
+		box$1(s * 10.51, .65, i, .112, .041, 4.022, 0xded8cd);
+		box$1(s * 10.51, .411, i, .116, .051, 4.022, 4737610);
+		box$1(s * 10.429, .534, i, .024, .09, .228, 0xffb557, 5);
+		box$1(s * 10.294, .033, i, .24, .06, 3.99, 0xe5ceac);
 	}
 	palm(14 * s, 3, 8 + rand() * 3);
 	if (s > 0) palm(16 * s, 19, 7 + rand() * 5);
@@ -3969,10 +3999,10 @@ for (let i = 0; i < 160; i++) {
 const hills = mesh();
 for (let j of [-1, 1]) {
 	for (let z of [0, -96]) {
-		box(j * 11.94, 15, z, 1.45, 32, 2.65, 0x994129);
-		box(j * 11.23, 15, z, .22, 32, 2.72, 0xdf6f3e);
-		box(0, 23, z, 24, 1.1, 1.73, 0xb65031);
-		box(0, 29, z, 24, 1.08, 1.73, 0xb65031);
+		box$1(j * 11.94, 15, z, 1.45, 32, 2.65, 0x994129);
+		box$1(j * 11.23, 15, z, .22, 32, 2.72, 0xdf6f3e);
+		box$1(0, 23, z, 24, 1.1, 1.73, 0xb65031);
+		box$1(0, 29, z, 24, 1.08, 1.73, 0xb65031);
 	}
 	for (let i = -144; i < 48; i += 4) {
 		let h = (z) => z > 0 ? 29 - z * .56 : z < -96 ? 29 + (z + 96) * .56 : 8 + 21 * ((z + 48) / 48) ** 2;
@@ -4021,7 +4051,7 @@ const smoke = sprite(0, 12), glow = sprite(0xff001c, 13), flame = sprite(43775, 
 
 // src/cars/supra.js
 const supraTools = {
-	box,
+	box: box$1,
 	quad: quad$1,
 	rod
 };
@@ -4971,28 +5001,46 @@ function supra() {
 			[.065, -.058],
 			[.051, -.053]
 		]);
-		for (let [x, y] of [
-			[-.053, .06],
-			[-.06, .045],
-			[-.046, .045]
-		]) {
-			stroke([
-				[x - .005, y + .005],
-				[x + .005, y + .005],
-				[x + .005, y - .005],
-				[x - .005, y - .005],
-				[x - .005, y + .005]
-			], ink, .0015);
-		}
-		for (let x of [
-			-.03,
-			-.02,
-			-.01
-		]) stroke([
-			[x, .066],
-			[x, .048],
-			[x - (x === -.03 ? .004 : 0), .04]
-		], ink, .0018);
+		for (const [x, ...lines] of [
+			[
+				-.062,
+				[
+					[-.005, .041],
+					[0, .065],
+					[.005, .041]
+				],
+				[[-.003, .049], [.003, .049]]
+			],
+			[-.047, [
+				[-.005, .065],
+				[-.005, .045],
+				[-.002, .041],
+				[.002, .041],
+				[.005, .045],
+				[.005, .065]
+			]],
+			[
+				-.032,
+				[
+					[-.004, .041],
+					[-.004, .065],
+					[.003, .065],
+					[.005, .06],
+					[.003, .054],
+					[-.004, .054]
+				],
+				[[0, .054], [.005, .041]]
+			],
+			[
+				-.017,
+				[
+					[-.005, .041],
+					[0, .065],
+					[.005, .041]
+				],
+				[[-.003, .049], [.003, .049]]
+			]
+		]) for (const l of lines) stroke(l.map(([a, b]) => [x + a, b]), ink, .0018);
 		for (let x of [
 			.011,
 			.035,
@@ -13019,7 +13067,6 @@ const chase = {
 	rate: 0,
 	back: 0,
 	fov: 0,
-	shake: 0,
 	roll: 0,
 	knock: 0
 };
@@ -13033,8 +13080,7 @@ function cameraStep(dt, speed) {
 	}
 	chase.back = ease(chase.back, clamp(chassis.ax * .055, -.42, .7) + .16 * boost + 1.35 * nitroFx.S.kick, 6.5, dt);
 	chase.fov = ease(chase.fov, clamp(speed / 92), 3, dt);
-	chase.knock *= Math.exp(-dt * 7);
-	chase.shake = ease(chase.shake, clamp((speed - 42) / 60) * .6 + (surface ? clamp(speed / 26) * 1.1 : 0) + chassis.impact * 2.2, 9, dt);
+	chase.knock *= Math.exp(-dt * 4.5);
 	chase.roll = ease(chase.roll, clamp(chassis.ay / 9.81, -1.4, 1.4) * .011 * (1 - .5 * chassis.slide), 6, dt);
 }
 
@@ -14428,7 +14474,7 @@ function grandTourer(id, level = false) {
 		}
 		grid(42, 9, (t, u) => side(s, -axle + .384 + t * (2 * axle - .768), .112 + .065 * u, .032 + .025 * sin(PI * u)), black, pub ? 35 : 21);
 	}
-	box(0, .168, 0, 1.39, .063, 3.8, black, 35);
+	box$1(0, .168, 0, 1.39, .063, 3.8, black, 35);
 	if (suv) for (let s of [-1, 1]) {
 		for (let z of [-axle, axle]) grid(40, 4, (t, u) => side(s, z + (.373 + .058 * u) * cos(t * PI), .35 + (.373 + .058 * u) * sin(t * PI), .009), 1776929, 35);
 		grid(24, 5, (t, u) => side(s, -axle + .4 + t * (2 * axle - .8), .15 + .16 * u, .009), 1776929, 35);
@@ -14442,14 +14488,14 @@ function grandTourer(id, level = false) {
 		}), .014, 9277590, 27);
 	}
 	if (!low && !pub) {
-		box(0, .567, D - .14, 1.32, .31, .27, black, 51);
+		box$1(0, .567, D - .14, 1.32, .31, .27, black, 51);
 		const Y = min(belt(A) - .026, H - .335);
 		oval((x, y, z) => [
 			.759 * x,
 			Y - .13 + .122 * y,
 			A + .177 + .149 * z
 		], 2237749, 51);
-		box(0, Y - .289, .19, .224, .156, 1.25, 2302761, 51);
+		box$1(0, Y - .289, .19, .224, .156, 1.25, 2302761, 51);
 		for (let s of [-1, 1]) {
 			const seat = (x, y, z) => [
 				.365 * s + x,
@@ -14485,7 +14531,7 @@ function grandTourer(id, level = false) {
 			.5,
 			.75
 		]) trim([hub, rim(j)], .019, silver, 51);
-		box(0, H - .138, B + .097, .23, .065, .039, black, 51);
+		box$1(0, H - .138, B + .097, .23, .065, .039, black, 51);
 		trim([[
 			0,
 			H - .13,
@@ -14688,7 +14734,7 @@ function grandTourer(id, level = false) {
 				trim(S(42, (t) => face(1.4 * t - .7, h - .114, .04)), .0065, 0xff1028, 4);
 			}
 			if (!low) {
-				for (let i = -3; i <= 3; i++) box(.136 * i, .167, z - .077, .016, .116, .318, black, 21);
+				for (let i = -3; i <= 3; i++) box$1(.136 * i, .167, z - .077, .016, .116, .318, black, 21);
 			}
 		} else if (bug) {
 			let shoe = (t) => face(.213 * sp(cos(t * T), .75) * (1 + .205 * sin(T * t)), .379 + .239 * sp(sin(t * T), .79), .067);
@@ -14872,9 +14918,9 @@ const streetCars = [
 	grandTourer(id, true),
 	grandTourer(id, 3)
 ]);
-box(0, 1.475, .28, .46, .035, .2, 1382171, 35);
-box(0, 1.55, .28, .42, .12, .14, 0xffe9a8, 5);
-for (let j = 0; j < 14; j++) for (let s of [-1, 1]) box(s * .9135, .72 - .045 * (j % 2), -.72 + j * .1, .006, .045, .1, 1053206, 35);
+box$1(0, 1.475, .28, .46, .035, .2, 1382171, 35);
+box$1(0, 1.55, .28, .42, .12, .14, 0xffe9a8, 5);
+for (let j = 0; j < 14; j++) for (let s of [-1, 1]) box$1(s * .9135, .72 - .045 * (j % 2), -.72 + j * .1, .006, .045, .1, 1053206, 35);
 const taxiKit = mesh();
 function streetCar(look, x, y, z, a, c, d) {
 	let taxi = look === 3;
@@ -26101,7 +26147,7 @@ function buildWing(s, level) {
 			.105,
 			.1
 		], x, .012);
-		box(x, deck + .002, foot + .02, .05, .014, .17, carbon, 26);
+		box$1(x, deck + .002, foot + .02, .05, .014, .17, carbon, 26);
 		for (const d of [-.05, .07]) rod([
 			x + e * 0,
 			deck + .006,
@@ -26755,7 +26801,7 @@ function drawPlayerMods(car, x, y, z, a) {
 		if (level) fittedPart(car, type, level)?.(x, y, z, a, 0);
 	}
 }
-box(0, 1.4, 0, .18, 2.8, .18, 0xd2fc42, 4);
+box$1(0, 1.4, 0, .18, 2.8, .18, 0xd2fc42, 4);
 rod([
 	0,
 	2.9,
@@ -28363,16 +28409,13 @@ void main(){
 	let tileLoc = null, busy = false;
 	const make = () => {
 		const one = () => {
-			const a = pipe.tex(N, N, gl.RGBA16F, 0, 0, gl.LINEAR), b = pipe.tex(N, N, gl.RGBA8, 0, 0, gl.LINEAR), d = pipe.tex(N, N, gl.DEPTH_COMPONENT24, 0, 0, gl.NEAREST), s = pipe.tex(K, K, gl.RGBA16F, 0, 0, gl.NEAREST), buf = gl.createBuffer();
-			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-			gl.bufferData(gl.PIXEL_PACK_BUFFER, K * K * 16, gl.STREAM_READ);
-			gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+			const a = pipe.tex(N, N, gl.RGBA16F, 0, 0, gl.LINEAR), b = pipe.tex(N, N, gl.RGBA8, 0, 0, gl.LINEAR), d = pipe.tex(N, N, gl.DEPTH_COMPONENT24, 0, 0, gl.NEAREST), s = pipe.tex(K, K, gl.RGBA16F, 0, 0, gl.NEAREST);
 			return {
 				a,
 				b,
 				f: pipe.fbo([a, b], d),
 				r: pipe.fbo([s]),
-				buf,
+				buf: null,
 				occ: new Float32Array(K * K * 4),
 				x: 0,
 				z: 0,
@@ -28443,7 +28486,9 @@ void main(){
 		gl.bindVertexArray(lods[2].vao);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 		gl.bindVertexArray(null);
+		m.buf = gl.createBuffer();
 		gl.bindBuffer(gl.PIXEL_PACK_BUFFER, m.buf);
+		gl.bufferData(gl.PIXEL_PACK_BUFFER, K * K * 16, gl.STREAM_READ);
 		gl.readPixels(0, 0, K, K, gl.RGBA, gl.FLOAT, 0);
 		gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -28479,6 +28524,8 @@ void main(){
 				gl.bindBuffer(gl.PIXEL_PACK_BUFFER, m.buf);
 				gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, m.occ);
 				gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+				gl.deleteBuffer(m.buf);
+				m.buf = null;
 				s.next = s.now;
 				s.now = m;
 				s.live = true;
@@ -28618,7 +28665,7 @@ async function loadNature() {
 		gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, f, 512, 512, n);
 		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 		const a = gl.getExtension("EXT_texture_filter_anisotropic");
-		if (a) gl.texParameterf(gl.TEXTURE_2D_ARRAY, a.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+		if (a) gl.texParameterf(gl.TEXTURE_2D_ARRAY, a.TEXTURE_MAX_ANISOTROPY_EXT, 8);
 		return t;
 	};
 	const A = mk(16, gl.RGBA8), B = mk(17, gl.R8), white = new Uint8Array(512 * 512).fill(255);
@@ -29246,7 +29293,7 @@ let boxNo36 = 0;
 function shipBox36(x, y, z, col, along = "x", name = "", back = 0) {
 	const l = 6.095, w = 1.22, h = 2.59;
 	if (compact) {
-		along === "x" ? box(x, y + h / 2, z, l * 2, h, w * 2, col, 35) : box(x, y + h / 2, z, w * 2, h, l * 2, col, 35);
+		along === "x" ? box$1(x, y + h / 2, z, l * 2, h, w * 2, col, 35) : box$1(x, y + h / 2, z, w * 2, h, l * 2, col, 35);
 		return;
 	}
 	const id = 100 * (++boxNo36 % 160), c = rgb(col), P = (a, b, t) => along === "x" ? [
@@ -29329,7 +29376,7 @@ function shipBox36(x, y, z, col, along = "x", name = "", back = 0) {
 }
 function underDeck36(axis, c, from, to, y, w, { lamp = 18, col = 5990243, step = 6.2, clear = .74 } = {}) {
 	if (compact) return;
-	const A = axis === "x", L = to - from, m = (from + to) / 2, B = (u, v, h, l, t, q, color, k = 35) => A ? box(u, h, c + v, l, t, q, color, k) : box(c + v, h, u, q, t, l, color, k), R = (v, h, r, color) => rod(A ? [
+	const A = axis === "x", L = to - from, m = (from + to) / 2, B = (u, v, h, l, t, q, color, k = 35) => A ? box$1(u, h, c + v, l, t, q, color, k) : box$1(c + v, h, u, q, t, l, color, k), R = (v, h, r, color) => rod(A ? [
 		from,
 		h,
 		c + v
@@ -30513,7 +30560,201 @@ const jumps36 = [], jumpOn = (R, i, o) => {
 		back: 8
 	});
 }
-const roads = mesh();
+
+// src/world/road-surface.js
+const EDGE = .004, SKIP = .02;
+const side = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+const area = (p) => {
+	let s = 0;
+	for (let i = 0, n = p.length; i < n; i++) {
+		const a = p[i], b = p[(i + 1) % n];
+		s += a[0] * b[1] - b[0] * a[1];
+	}
+	return s / 2;
+};
+function cut(poly, a, b, e) {
+	const l = hypot(b[0] - a[0], b[1] - a[1]) || 1, out = [];
+	for (let i = 0, n = poly.length; i < n; i++) {
+		const p = poly[i], q = poly[(i + 1) % n], s = side(a, b, p) / l - e, t = side(a, b, q) / l - e;
+		if (s >= 0) out.push(p);
+		if (s >= 0 !== t >= 0) {
+			const f = s / (s - t);
+			out.push([p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]);
+		}
+	}
+	return out.length > 2 && area(out) > SKIP ? out : null;
+}
+const shared = (A, B) => {
+	for (let i = 0; A && i < B.length; i++) A = cut(A, B[i], B[(i + 1) % B.length], 0);
+	return A;
+};
+function without(A, B) {
+	const out = [];
+	for (let i = 0; A && i < B.length; i++) {
+		const a = B[i], b = B[(i + 1) % B.length], o = cut(A, b, a, -EDGE);
+		if (o) out.push(o);
+		A = cut(A, a, b, 0);
+	}
+	return out;
+}
+const box = (p) => p.reduce((b, q) => [
+	min(b[0], q[0]),
+	min(b[1], q[1]),
+	max(b[2], q[0]),
+	max(b[3], q[1])
+], [
+	1e9,
+	1e9,
+	-1e9,
+	-1e9
+]);
+const apart = (a, b) => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
+function pieces(data) {
+	const list = [];
+	for (let i = 0; i < data.length; i += 30) {
+		const V = [
+			0,
+			1,
+			2
+		].map((j) => data.slice(i + j * 10, i + j * 10 + 10));
+		let p = V.map((v) => [v[0], v[2]]);
+		const [a, b, c] = p, D = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+		if (abs(D) < 1e-6) continue;
+		const fn = (k) => {
+			const u = V[1][k] - V[0][k], w = V[2][k] - V[0][k], gx = (u * (c[1] - a[1]) - w * (b[1] - a[1])) / D, gz = (w * (b[0] - a[0]) - u * (c[0] - a[0])) / D;
+			return [
+				V[0][k] - gx * a[0] - gz * a[1],
+				gx,
+				gz
+			];
+		};
+		const kind = V[0][9], f = [fn(3), fn(4)], l = hypot(f[1][1], f[1][2]) || 1;
+		if (area(p) < 0) p = [
+			p[0],
+			p[2],
+			p[1]
+		];
+		const whole = {
+			kind,
+			w: kind === 16 ? 1e3 : V[0][5],
+			f,
+			dir: [f[1][1] / l, f[1][2] / l],
+			n: V[0].slice(3, 6),
+			cross: false
+		};
+		let rest = [p];
+		for (const k of [0, 1]) {
+			const next = [];
+			for (let q of rest) {
+				const B = box(q);
+				for (let s = (Math.floor(B[k] / 48) + 1) * 48; s < B[k + 2]; s += 48) {
+					const A = k ? [1, s] : [s, 0], C = k ? [0, s] : [s, 1], o = cut(q, A, C, 0);
+					if (o) next.push(o);
+					q = cut(q, C, A, 0);
+					if (!q) break;
+				}
+				if (q) next.push(q);
+			}
+			rest = next;
+		}
+		for (const q of rest) list.push({
+			...whole,
+			p: q,
+			b: box(q)
+		});
+	}
+	return list;
+}
+function roadSurface(data) {
+	const list = pieces(data), grid = new Map(), cells = (b) => {
+		const o = [];
+		for (let x = Math.floor(b[0] / 48); x <= Math.floor(b[2] / 48); x++) for (let z = Math.floor(b[1] / 48); z <= Math.floor(b[3] / 48); z++) o.push(x * 65536 + z);
+		return o;
+	};
+	const put = (q) => {
+		for (const k of cells(q.b)) {
+			let s = grid.get(k);
+			if (!s) grid.set(k, s = new Set());
+			s.add(q);
+		}
+	}, drop = (q) => {
+		for (const k of cells(q.b)) grid.get(k).delete(q);
+	};
+	const near = (b) => {
+		const o = new Set();
+		for (const k of cells(b)) for (const q of grid.get(k) || []) if (!apart(q.b, b)) o.add(q);
+		return o;
+	};
+	const make = (q, p, cross = q.cross) => ({
+		...q,
+		p,
+		b: box(p),
+		cross
+	});
+	list.map((q, i) => [q, i]).sort((a, b) => b[0].w - a[0].w || a[1] - b[1]).forEach(([A]) => {
+		let left = [A.p];
+		for (const B of near(A.b)) {
+			const common = shared(B.p, A.p);
+			if (!common) continue;
+			const next = [];
+			for (const p of left) next.push(...without(p, B.p));
+			left = next;
+			if (!B.cross && B.kind === 15 && A.kind === 15 && abs(A.dir[0] * B.dir[1] - A.dir[1] * B.dir[0]) > .3) {
+				drop(B);
+				for (const p of without(B.p, A.p)) put(make(B, p));
+				put(make(B, common, true));
+			}
+			if (!left.length) break;
+		}
+		for (const p of left) put(make(A, p));
+	});
+	const all = new Set(), tiles = new Map();
+	for (const s of grid.values()) for (const q of s) all.add(q);
+	for (const q of all) {
+		const k = Math.floor((q.b[0] + q.b[2]) / 960) + "," + Math.floor((q.b[1] + q.b[3]) / 960);
+		let t = tiles.get(k);
+		if (!t) tiles.set(k, t = []);
+		t.push(q);
+	}
+	const out = [];
+	for (const t of tiles.values()) {
+		const d = [], B = t.reduce((b, q) => [
+			min(b[0], q.b[0]),
+			min(b[1], q.b[1]),
+			max(b[2], q.b[2]),
+			max(b[3], q.b[3])
+		], [
+			1e9,
+			1e9,
+			-1e9,
+			-1e9
+		]);
+		for (const q of t) {
+			const v = ([x, z]) => d.push(x, 0, z, ...q.kind === 16 ? q.n : [
+				q.f[0][0] + q.f[0][1] * x + q.f[0][2] * z,
+				q.f[1][0] + q.f[1][1] * x + q.f[1][2] * z,
+				q.w
+			], q.cross ? 1 : 0, 0, 0, q.kind);
+			for (let i = 2; i < q.p.length; i++) {
+				v(q.p[0]);
+				v(q.p[i]);
+				v(q.p[i - 1]);
+			}
+		}
+		mesh$.data = d;
+		out.push([
+			(B[0] + B[2]) / 2,
+			(B[1] + B[3]) / 2,
+			mesh(),
+			hypot(B[2] - B[0], B[3] - B[1]) / 2
+		]);
+	}
+	return out;
+}
+const roadTiles = roadSurface(mesh$.data);
+const roads = (x, y, z, see) => {
+	for (const [X, Z, tile, r] of roadTiles) if (!see || see(X, Z, r, 1)) tile(x, y, z);
+};
 
 // src/world/terrain.js
 const cell = 16, NX = 253, NZ = 193, heights = new Float32Array(NX * NZ);
@@ -31016,7 +31257,7 @@ hubs.push([
 	0,
 	PI / 2
 ], [
-	"Hakone Touge",
+	"Hakone Mountain Road",
 	TOUGE.px[Math.round(1250 / TOUGE.d)],
 	TOUGE.pz[Math.round(1250 / TOUGE.d)],
 	TOUGE.a[Math.round(1250 / TOUGE.d)]
@@ -31724,19 +31965,19 @@ for (let r of ramps) {
 	}
 	for (let s of [-1, 1]) for (let t of [-r.len - 4, r.len + 4]) {
 		let [x, , z] = rampWorld(r, s * (r.w + .9), t, 0);
-		box(x, .18, z, .22, .36, .22, 2633008);
-		box(x, .39, z, .22, .12, .22, 0xffc14b, 5);
+		box$1(x, .18, z, .22, .36, .22, 2633008);
+		box$1(x, .39, z, .22, .12, .22, 0xffc14b, 5);
 	}
 }
 const stuntRamps = mesh();
-box(0, .089, 0, 1.35, .029, 2.85, 5133659, 35);
+box$1(0, .089, 0, 1.35, .029, 2.85, 5133659, 35);
 for (let z of [
 	-.95,
 	-.18,
 	.6,
 	1.22
 ]) {
-	box(0, .073, z, 1.23, .024, .048, 2370095, 35);
+	box$1(0, .073, z, 1.23, .024, .048, 2370095, 35);
 	for (let side of [-1, 1]) rod([
 		side * .55,
 		.05,
@@ -31748,7 +31989,7 @@ for (let z of [
 	], .022, 9278103, 3, 8);
 }
 for (let side of [-1, 1]) {
-	box(side * .54, .067, 0, .17, .026, 2.68, 2698547, 35);
+	box$1(side * .54, .067, 0, .17, .026, 2.68, 2698547, 35);
 	rod([
 		side * .17,
 		.071,
@@ -31768,8 +32009,8 @@ for (let side of [-1, 1]) {
 		z
 	], .037, 6713205, 35, 10);
 }
-box(0, .065, 1.5, .43, .046, .62, 9211007, 35);
-for (let i = 0; i < 5; i++) box(0, .039, 1.27 + i * .092, .4, .016, .029, 4541005, 35);
+box$1(0, .065, 1.5, .43, .046, .62, 9211007, 35);
+for (let i = 0; i < 5; i++) box$1(0, .039, 1.27 + i * .092, .4, .016, .029, 4541005, 35);
 const undertray = mesh();
 
 // src/cars/jumps.js
@@ -32116,6 +32357,7 @@ function verticalStep(dt, oldX, oldZ, dx, dz) {
 		verticalVelocity = 0;
 		airborne = false;
 		suspension = -min(.11, impact * .009);
+		if (impact > 3.5) chase.knock = max(chase.knock, min(.8, (impact - 3.5) * .09));
 		if (airTime > .28) completeFlight(impact);
 		else {
 			stunt = null;
@@ -32172,10 +32414,10 @@ function boulevardLamp(s, x, z, points) {
 		7.93,
 		z
 	], .063, 7897995, 35, 6, .043);
-	box(x, .35, z, .28, .7, .28, 2239281, 35);
-	box(x, .74, z, .22, .08, .22, 0xfcb850, 56);
-	box(v, 7.91, z, 1.49, .126, .32, 2303024, 35);
-	box(v, 7.827, z, 1.38, .066, .297, 0xffdfa7, 5);
+	box$1(x, .35, z, .28, .7, .28, 2239281, 35);
+	box$1(x, .74, z, .22, .08, .22, 0xfcb850, 56);
+	box$1(v, 7.91, z, 1.49, .126, .32, 2303024, 35);
+	box$1(v, 7.827, z, 1.38, .066, .297, 0xffdfa7, 5);
 	points.push([
 		v,
 		7.75,
@@ -32241,15 +32483,15 @@ function buildIsland() {
 				walls36.style = S36;
 				walls36.hid = 1;
 			}
-			box(x, h * .5, z, w * 2, h, d * 2, col, 8);
+			box$1(x, h * .5, z, w * 2, h, d * 2, col, 8);
 			if (walls36) walls36.hid = 0;
-			box(x, h + .22, z, w * 2 + .58, .44, d * 2 + .58, roofW36(x, z));
+			box$1(x, h + .22, z, w * 2 + .58, .44, d * 2 + .58, roofW36(x, z));
 			if (walls36) {
-				box(x, 1.56, z, w * 2 + 1, 3.12, d * 2 + 1, 2569024, 59);
+				box$1(x, 1.56, z, w * 2 + 1, 3.12, d * 2 + 1, 2569024, 59);
 				walls36.style = null;
 				walls36.trim(x, z, w, d, h, 3.4, S36);
-			} else box(x, 1.44, z, w * 2 + 1, 2.88, d * 2 + 1, 2569024, 8);
-			if (h > 18 || walls36) box(x, 3.2, z, w * 2 + 1.3, .26, d * 2 + 1.3, walls36 ? walls36.band(S36[0]) : 0xa7afa9, 35);
+			} else box$1(x, 1.44, z, w * 2 + 1, 2.88, d * 2 + 1, 2569024, 8);
+			if (h > 18 || walls36) box$1(x, 3.2, z, w * 2 + 1.3, .26, d * 2 + 1.3, walls36 ? walls36.band(S36[0]) : 0xa7afa9, 35);
 			let brand = [
 				0xe93355,
 				2342138,
@@ -32259,19 +32501,19 @@ function buildIsland() {
 			][Math.floor(abs(x * .13 + z * .81)) % 5];
 			if (h > 18) {
 				for (let s of [-1, 1]) {
-					box(x, 3.39, z + s * (d + .57), w * 2 + .78, .095, .16, brand, 56);
-					box(x + s * (w + .57), 3.39, z, .16, .095, d * 2 + .78, brand, 56);
+					box$1(x, 3.39, z + s * (d + .57), w * 2 + .78, .095, .16, brand, 56);
+					box$1(x + s * (w + .57), 3.39, z, .16, .095, d * 2 + .78, brand, 56);
 					if (!walls36) for (let j = -1; j <= 1; j++) {
-						box(x + w * .663 * j, 1.49, z + s * (d + .54), .196, 2.96, .24, 2106418, 35);
-						box(x + s * (w + .54), 1.49, z + d * .663 * j, .24, 2.96, .196, 2106418, 35);
+						box$1(x + w * .663 * j, 1.49, z + s * (d + .54), .196, 2.96, .24, 2106418, 35);
+						box$1(x + s * (w + .54), 1.49, z + d * .663 * j, .24, 2.96, .196, 2106418, 35);
 					}
 				}
 			}
 			if (h > 38) {
 				for (let s of [-1, 1]) {
-					box(x, h - .32, z + s * (d + .14), w * 2, .28, .16, brand, 56);
-					box(x + s * (w + .14), h - .32, z, .16, .28, d * 2, brand, 56);
-					if (h > 63) box(x + s * (w + .08), h * .55, z + d * .89, .23, h * .88, .29, brand, 56);
+					box$1(x, h - .32, z + s * (d + .14), w * 2, .28, .16, brand, 56);
+					box$1(x + s * (w + .14), h - .32, z, .16, .28, d * 2, brand, 56);
+					if (h > 63) box$1(x + s * (w + .08), h * .55, z + d * .89, .23, h * .88, .29, brand, 56);
 				}
 				lightPoints.push([
 					x,
@@ -32280,10 +32522,10 @@ function buildIsland() {
 					2.1,
 					0xff1822
 				]);
-				box(x, h + 3.24, z, .28, .22, .28, 0xff3116, 5);
+				box$1(x, h + 3.24, z, .28, .22, .28, 0xff3116, 5);
 			}
 			if (h > 27) {
-				box(x, h + 1.55, z, w * .73, 3.1, d * .62, 6648187, 35);
+				box$1(x, h + 1.55, z, w * .73, 3.1, d * .62, 6648187, 35);
 				if (rand() > .62) rod([
 					x,
 					h + 3,
@@ -32293,7 +32535,7 @@ function buildIsland() {
 					h + 18,
 					z
 				], .12, 5791072, 35, 6);
-				for (let side of [-1, 1]) box(x + side * (w - .2), h * .5, z, .38, h, d * 2 + .18, 0xa7a59f, 35);
+				for (let side of [-1, 1]) box$1(x + side * (w - .2), h * .5, z, .38, h, d * 2 + .18, 0xa7a59f, 35);
 			}
 		}
 		for (let [z, s] of [[z0, 1], [z1, -1]]) for (let x = x0 + 32; x < x1 - 20; x += 42) {
@@ -32302,7 +32544,7 @@ function buildIsland() {
 			if (!blocks.some((b) => abs(x - b[0]) < b[2] + 4 && abs(u - b[1]) < b[3] + 4)) trees.push([x, u]);
 			let v = x + 7.5;
 			if (nearest(v, u).dist < 9.5 || roundaboutInterior(v, u)) continue;
-			box(v, .17, u, .33, .34, .33, 5067092, 35);
+			box$1(v, .17, u, .33, .34, .33, 5067092, 35);
 			rod([
 				v,
 				0,
@@ -32321,8 +32563,8 @@ function buildIsland() {
 				7.84,
 				u - 2.6 * s
 			], .069, 6976115, 35);
-			box(v, 7.826, u - 2.62 * s, .32, .126, 1.182, 4671303, 35);
-			box(v, 7.76, u - 2.622 * s, .274, .03, 1.106, 0xfaf4da, 5);
+			box$1(v, 7.826, u - 2.62 * s, .32, .126, 1.182, 4671303, 35);
+			box$1(v, 7.76, u - 2.622 * s, .274, .03, 1.106, 0xfaf4da, 5);
 			lightPoints.push([
 				v,
 				7.69,
@@ -32334,8 +32576,8 @@ function buildIsland() {
 		for (let [z, s] of [[z0, 1], [z1, -1]]) {
 			let a = x0 + 15, b = x1 - 15, u = z + s * 11.8;
 			if (!roundaboutInterior((a + b) / 2, u)) {
-				box((a + b) * .5, .033, u, b - a, .09, 2.7, 0xa4a6a1, 35);
-				box((a + b) * .5, .073, u - s * 1.35, b - a, .16, .24, 0xbec4bc, 35);
+				box$1((a + b) * .5, .033, u, b - a, .09, 2.7, 0xa4a6a1, 35);
+				box$1((a + b) * .5, .073, u - s * 1.35, b - a, .16, .24, 0xbec4bc, 35);
 			}
 		}
 		if (!compact) for (let [x, s] of [[x0, 1], [x1, -1]]) {
@@ -32356,8 +32598,8 @@ function buildIsland() {
 				}
 				if (from !== null) {
 					const c = (from + p) / 2, l = p - from;
-					box(u, .033, c, 2.7, .09, l, 0xa4a6a1, 35);
-					box(u - s * 1.35, .073, c, .24, .16, l, 0xbec4bc, 35);
+					box$1(u, .033, c, 2.7, .09, l, 0xa4a6a1, 35);
+					box$1(u - s * 1.35, .073, c, .24, .16, l, 0xbec4bc, 35);
 					from = null;
 				}
 			}
@@ -32407,12 +32649,12 @@ function buildIsland() {
 		}
 		addTile(x, z);
 	}
-	for (let s of [-1, 1]) for (let j = -40; j <= 40; j++) box(35 * s, .16, j * 20, .35, .42, .35, 0xa1efff, 5);
+	for (let s of [-1, 1]) for (let j = -40; j <= 40; j++) box$1(35 * s, .16, j * 20, .35, .42, .35, 0xa1efff, 5);
 	for (let [name, x, z, a] of hubs.slice(0, 12)) for (let s of [-1, 1]) {
 		let u = x + s * 16 * cos(a), t = z + s * 16 * sin(a);
 		if (nearest(u, t).dist < 9) continue;
-		box(u, 2.1, t, .19, 4.2, .19, dark);
-		box(u, 3.82, t, .57, .76, .57, 0xb2de48, 5);
+		box$1(u, 2.1, t, .19, 4.2, .19, dark);
+		box$1(u, 3.82, t, .57, .76, .57, 0xb2de48, 5);
 	}
 	addTile(0, 0);
 }
@@ -32438,7 +32680,7 @@ function wordSlot(t, ratio, font = 0, cells = 0) {
 	}
 	return i;
 }
-const signFonts36 = ["700 @px \"Bahnschrift\",\"DIN Alternate\",\"Helvetica Neue\",\"Arial Narrow\",Arial,sans-serif", "700 @px \"Yu Gothic\",\"Meiryo\",\"MS Gothic\",\"Noto Sans CJK JP\",\"Hiragino Sans\",sans-serif"];
+const signFonts36 = ["700 @px \"Bahnschrift\",\"DIN Alternate\",\"Helvetica Neue\",\"Arial Narrow\",Arial,sans-serif", "800 @px \"Segoe UI\",\"Helvetica Neue\",Arial,sans-serif"];
 const shopFonts36 = [
 	"italic 700 @px Georgia,\"Times New Roman\",serif",
 	"700 @px \"Bahnschrift\",\"Arial Narrow\",Arial,sans-serif",
@@ -32477,8 +32719,8 @@ function paintWord(i) {
 		set(px);
 		c.textAlign = "center";
 		l.forEach((ch, j) => {
-			const m = c.measureText(ch), a = m.actualBoundingBoxAscent, b = m.actualBoundingBoxDescent;
-			c.fillText(ch, x0 + pitch * (j + .5), /[ーｰ・]/.test(ch) ? 50 + (a - b) / 2 : 50 + px * .36);
+			const a = c.measureText(ch).actualBoundingBoxAscent;
+			c.fillText(ch, x0 + pitch * (j + .5), 50 + a / 2);
 		});
 	} else {
 		set(100);
@@ -32682,30 +32924,6 @@ mesh$.walls36 = compact ? null : (() => {
 			"Starlight Cinema"
 		]
 	];
-	const kanji = [
-		["喫茶店"],
-		["居酒屋"],
-		["酒", "居酒屋"],
-		[
-			"ラーメン",
-			"寿司",
-			"焼肉",
-			"天ぷら",
-			"うどん"
-		],
-		["電気街"],
-		["本屋", "漫画"],
-		["写真", "本屋"],
-		["時計"],
-		["温泉"],
-		["薬"],
-		["写真"],
-		[
-			"ホテル",
-			"ゲーム",
-			"カラオケ"
-		]
-	];
 	const short = [
 		"CAFE",
 		"BAR",
@@ -32786,7 +33004,7 @@ mesh$.walls36 = compact ? null : (() => {
 			if (type === last) type = (type + 1 + fl(q(2) * 10)) % 12;
 			if (W.fixed) type = W.fixed[0];
 			last = type;
-			const col = tone[fl(q(3) * tone.length)], lucky = fl(q(4) * 16), l = W.tokyo ? kanji[type] : names[type], name = W.fixed ? W.fixed[1] : l[fl(q(5) * l.length)], slot = W.tokyo ? wordSlot(name, 10.75, 0, 1) : wordSlot(name, 10.75, 10 + type);
+			const col = tone[fl(q(3) * tone.length)], lucky = fl(q(4) * 16), l = names[type], name = W.fixed ? W.fixed[1] : l[fl(q(5) * l.length)], slot = wordSlot(name, 10.75, 10 + type);
 			put(s, s + w, col, type + (W.tokyo ? 12 : 0), slot, lucky);
 			W.shops++;
 			if (open) front(ax + ux * s, az + uz * s, ux, uz, nx, nz, y0, w, hS, type, col, lucky, i === n - 1, q);
@@ -33084,18 +33302,18 @@ mesh$.walls36 = compact ? null : (() => {
 					}
 				}
 			}
-			for (let y = y0 + 22 + 14 * q(3); y < h - 8; y += 26 + 14 * q(3)) box(x, y, z, 2 * w + .5, .34, 2 * d + .5, m, 35);
+			for (let y = y0 + 22 + 14 * q(3); y < h - 8; y += 26 + 14 * q(3)) box$1(x, y, z, 2 * w + .5, .34, 2 * d + .5, m, 35);
 		} else {
-			box(x, h - .17, z, 2 * w + 1.15, .34, 2 * d + 1.15, c, 35);
-			box(x, h - .52, z, 2 * w + .62, .38, 2 * d + .62, c, 35);
-			box(x, h - .86, z, 2 * w + .24, .32, 2 * d + .24, c, 35);
+			box$1(x, h - .17, z, 2 * w + 1.15, .34, 2 * d + 1.15, c, 35);
+			box$1(x, h - .52, z, 2 * w + .62, .38, 2 * d + .62, c, 35);
+			box$1(x, h - .86, z, 2 * w + .24, .32, 2 * d + .24, c, 35);
 			const step = (st > .88 ? 10.8 : st > .76 ? 9.6 : 9.75) + fl(q(4) * 2) * 3.2;
-			for (let y = y0 + step; y < h - 5; y += step) box(x, y, z, 2 * w + .3, .24, 2 * d + .3, c, 35);
-			if (st >= .54 && st < .76 || st > .88) for (const a of [-1, 1]) for (const b of [-1, 1]) box(x + a * (w - .33), (h - 1 + y0) / 2, z + b * (d - .33), 1, h - 1 - y0, 1, st > .88 ? 9146773 : c, 35);
+			for (let y = y0 + step; y < h - 5; y += step) box$1(x, y, z, 2 * w + .3, .24, 2 * d + .3, c, 35);
+			if (st >= .54 && st < .76 || st > .88) for (const a of [-1, 1]) for (const b of [-1, 1]) box$1(x + a * (w - .33), (h - 1 + y0) / 2, z + b * (d - .33), 1, h - 1 - y0, 1, st > .88 ? 9146773 : c, 35);
 		}
 		if (h < 130 && w > 5 && d > 5) for (let i = 0; i < 2; i++) {
 			const u = (q(5 + i) - .5) * (2 * w - 6), v = (q(9 + i) - .5) * (2 * d - 6);
-			box(x + u, h + 1.05, z + v, 2.2 + q(13 + i), 1.15, 1.5, 0xa3a8aa, 35);
+			box$1(x + u, h + 1.05, z + v, 2.2 + q(13 + i), 1.15, 1.5, 0xa3a8aa, 35);
 		}
 	};
 	return W;
@@ -33335,16 +33553,16 @@ function signage(word, x, y, z, pixel, col, back = false) {
 	for (let c of word) {
 		let rows = letterRows[c];
 		for (let j = 0; j < 5; j++) {
-			for (let k = 0; k < rows[j].length; k++) if (rows[j][k] === "1") box(x + (back ? -1 : 1) * (cursor + (k + .5) * pixel), y + (2 - j) * pixel, z, pixel * .96, pixel * .96, .06, col, 5);
+			for (let k = 0; k < rows[j].length; k++) if (rows[j][k] === "1") box$1(x + (back ? -1 : 1) * (cursor + (k + .5) * pixel), y + (2 - j) * pixel, z, pixel * .96, pixel * .96, .06, col, 5);
 		}
 		cursor += (rows[0].length + 1) * pixel;
 	}
 }
 function slab(x, z, w, d, col = 8160647, y = .02) {
-	box(x, y, z, w, .034, d, col, w * d > 200 ? 41 : 35);
+	box$1(x, y, z, w, .034, d, col, w * d > 200 ? 41 : 35);
 }
 function physicalBox(x, y, z, w, h, d, c, k = 35) {
-	box(x, y, z, w, h, d, c, k);
+	box$1(x, y, z, w, h, d, c, k);
 	blocks.push([
 		x,
 		z,
@@ -33362,7 +33580,7 @@ function lampPost(x, z) {
 		6.8,
 		z
 	], .095, 3754063, 35, 8);
-	box(x, 6.9, z, .8, .18, .6, 0xddebe3, 5);
+	box$1(x, 6.9, z, .8, .18, .6, 0xddebe3, 5);
 	lightPoints.push([
 		x,
 		6.72,
@@ -33427,11 +33645,11 @@ for (let row = 0; row < 2; row++) for (let i = 0; i < 6; i++) {
 			3.1,
 			z + 4.1
 		], color, 35);
-		box(a + .55, 2.92, z + 4.13, 1.1, .4, .07, color, 35);
+		box$1(a + .55, 2.92, z + 4.13, 1.1, .4, .07, color, 35);
 	}
 	for (let j = 0; j < 5; j++) {
 		let u = x - 3.4 + j * 1.7;
-		box(u, 1.43, z + 1.45, 1.45, .24, 1.38, 9726272, 35);
+		box$1(u, 1.43, z + 1.45, 1.45, .24, 1.38, 9726272, 35);
 		for (let m = 0; m < 3; m++) for (let n = 0; n < 3; n++) rod([
 			u - .43 + m * .43,
 			1.56,
@@ -33452,13 +33670,13 @@ for (let x of [429, 531]) {
 	physicalBox(x, 2.8, 282, .54, 5.6, .54, 3819846);
 	lampPost(x, 269);
 }
-box(480, 5.5, 282, 104, 2.4, .55, 2572094, 35);
+box$1(480, 5.5, 282, 104, 2.4, .55, 2572094, 35);
 signage("PUBLIC MARKET", 480, 5.5, 282.32, .39, 0xffead4);
 for (let j = 0; j < 3; j++) {
 	let z = 226 + j * 23;
 	for (let i = 0; i < 42; i++) {
 		let x = 427 + i * 2.56, y = 5.7 - 1.11 * sin(PI * (i % 14) / 14);
-		box(x, y, z, .27, .33, .27, i % 2 ? 0xffcd67 : 0xf77933, 5);
+		box$1(x, y, z, .27, .33, .27, i % 2 ? 0xffcd67 : 0xf77933, 5);
 		lightPoints.push([
 			x,
 			y - .16,
@@ -33484,12 +33702,12 @@ for (let i = 0; i < 8; i++) {
 addTile(480, 240);
 slab(675, 240, 142, 106, 6515051);
 physicalBox(675, 5.35, 214, 99, 10.7, 47, 0xb7c2bd, 35);
-box(675, 9.95, 238, 100, 1.75, .46, 1465420, 35);
+box$1(675, 9.95, 238, 100, 1.75, .46, 1465420, 35);
 signage("PACIFIC SUPERMARKET", 675, 10, 238.27, .29, 0xf1f3da);
-box(675, 3.2, 238.02, 96, 4.7, .12, 3957611, 2);
-for (let j = -7; j <= 7; j++) box(675 + j * 6.1, 3.2, 238.2, .14, 4.7, .23, 0xd5ddd7, 35);
-box(675, 2.18, 238.35, 9, 4.3, .18, 2108470, 2);
-box(675, 4.9, 243, 34, .48, 10.8, 0xc7d7d3, 35);
+box$1(675, 3.2, 238.02, 96, 4.7, .12, 3957611, 2);
+for (let j = -7; j <= 7; j++) box$1(675 + j * 6.1, 3.2, 238.2, .14, 4.7, .23, 0xd5ddd7, 35);
+box$1(675, 2.18, 238.35, 9, 4.3, .18, 2108470, 2);
+box$1(675, 4.9, 243, 34, .48, 10.8, 0xc7d7d3, 35);
 for (let x of [660, 690]) rod([
 	x,
 	0,
@@ -33509,7 +33727,7 @@ slab(-326, 615, 40, 522, 3160642, .058);
 for (let z = 365; z < 872; z += 24) slab(-326, z, .45, 13, 0xf3f3e9, .087);
 for (let x of [-345, -307]) {
 	slab(x, 615, .26, 520, 0xe8ede2, .09);
-	for (let z = 363; z < 875; z += 24) box(x, .16, z, .25, .2, .25, 0xd7f6ff, 5);
+	for (let z = 363; z < 875; z += 24) box$1(x, .16, z, .25, .2, .25, 0xd7f6ff, 5);
 }
 for (let z of [369, 861]) for (let x = -342; x < -309; x += 4) slab(x, z, 2, 14, 0xf6f3ec, .09);
 slab(-247, 614, 105, 27, 4607569, .058);
@@ -33518,11 +33736,11 @@ slab(-241, 525, 15, 178, 4673361, .058);
 slab(-241, 714, 15, 178, 4673361, .058);
 slab(-241, 615, .25, 348, 0xf5be47, .09);
 physicalBox(-159, 5.6, 615, 65, 11.2, 182, 0xc6cecb, 35);
-box(-159, 10.9, 615, 71, .82, 188, 6847876, 35);
-box(-159, 4.8, 706.2, 62, 6.5, .22, 3234665, 2);
-box(-192.1, 4.6, 615, .16, 6.4, 178, 2970979, 2);
-for (let z = 532; z < 704; z += 9) box(-192.25, 4.6, z, .24, 6.4, .16, 0xa8b9b9, 35);
-box(-159, 8.9, 706.41, 63, 2.8, .24, 2111810, 35);
+box$1(-159, 10.9, 615, 71, .82, 188, 6847876, 35);
+box$1(-159, 4.8, 706.2, 62, 6.5, .22, 3234665, 2);
+box$1(-192.1, 4.6, 615, .16, 6.4, 178, 2970979, 2);
+for (let z = 532; z < 704; z += 9) box$1(-192.25, 4.6, z, .24, 6.4, .16, 0xa8b9b9, 35);
+box$1(-159, 8.9, 706.41, 63, 2.8, .24, 2111810, 35);
 signage("PACIFIC AIRPORT", -159, 8.9, 706.58, .39, 0xeff5ef);
 for (let z of [560, 671]) {
 	physicalBox(-209, 4.2, z, 31, 2.8, 5.1, 0xb4c0c0, 8);
@@ -33537,8 +33755,8 @@ for (let z of [560, 671]) {
 	], .24, 6647928, 35, 9);
 }
 physicalBox(-126, 12.5, 483, 7.8, 25, 7.8, 0xb9c4c2);
-box(-126, 26.4, 483, 12.8, 3.9, 12.8, 4023413, 2);
-box(-126, 28.58, 483, 14.6, .55, 14.6, 8624541, 35);
+box$1(-126, 26.4, 483, 12.8, 3.9, 12.8, 4023413, 2);
+box$1(-126, 28.58, 483, 14.6, .55, 14.6, 8624541, 35);
 rod([
 	-126,
 	28.7,
@@ -33614,7 +33832,7 @@ function jetMesh() {
 		rod(pt(6.1, 1.99, -3.37), pt(6.1, 1.99, -3.32), .92, 1515303, 35, 24);
 		rod(pt(6.1, 1.99, -3.4), pt(6.1, 1.99, -3.38), .27, 6714241, 3, 20);
 		rod(pt(6.1, 1.99, 2.3), pt(6.1, 1.99, 2.55), .75, 3423814, 35, 22, .58);
-		for (let z = -10; z < 10; z += .86) box(s * 1.792, 3.8, z, .08, .31, .27, 1584443, 35);
+		for (let z = -10; z < 10; z += .86) box$1(s * 1.792, 3.8, z, .08, .31, .27, 1584443, 35);
 		quad$1(pt(1.01, 4.13, -15.23), pt(1.65, 4.48, -13.65), pt(1.77, 4.06, -12.78), pt(1.24, 3.91, -14.87), 1321528, 35);
 		for (let z of [-8.8, 3.1]) {
 			let u = z < 0 ? .37 : 1.45;
@@ -33639,8 +33857,8 @@ function jetMesh() {
 		4.3,
 		16.2
 	], 1535096, 35);
-	box(-15.63, 3.78, 6.3, .12, .18, .25, 0xf43e43, 5);
-	box(15.63, 3.78, 6.3, .12, .18, .25, 7274394, 5);
+	box$1(-15.63, 3.78, 6.3, .12, .18, .25, 0xf43e43, 5);
+	box$1(15.63, 3.78, 6.3, .12, .18, .25, 7274394, 5);
 	return mesh();
 }
 const airliner = jetMesh();
@@ -33843,9 +34061,9 @@ function channel(z, index) {
 	][index];
 	for (let side of [-1, 1]) {
 		let u = z + side * 11.18;
-		box(2240, .42, u, 644, .84, .58, 7831687, 35);
-		box(2240, .86, u, 644, .097, .71, 0xc8d8db, 35);
-		box(2240, .42, u - side * .321, 644, .134, .08, accent, 56);
+		box$1(2240, .42, u, 644, .84, .58, 7831687, 35);
+		box$1(2240, .86, u, 644, .097, .71, 0xc8d8db, 35);
+		box$1(2240, .42, u - side * .321, 644, .134, .08, accent, 56);
 		for (let j = 0; j <= 64; j++) {
 			let x = 1920 + j * 10;
 			let ht = (k) => 4 + 52 * (abs((k + 16) % 32 - 16) / 16) ** 2;
@@ -33879,7 +34097,7 @@ function channel(z, index) {
 					6.4,
 					u
 				], .091, 6451328, 35, 5);
-				box(x, 6.4, u - side * 1.02, .39, .14, 2.27, 0xffefd7, 5);
+				box$1(x, 6.4, u - side * 1.02, .39, .14, 2.27, 0xffefd7, 5);
 				lightPoints.push([
 					x,
 					6.25,
@@ -33890,9 +34108,9 @@ function channel(z, index) {
 			}
 		}
 		for (let x of [2080, 2400]) {
-			box(x, 29, u, 5, 59, 2.1, 5398635, 35);
-			box(x, 29, u - side * 1.08, 2.8, 58, .21, accent, 56);
-			box(x, 59, u, 5.6, .44, 2.84, 0xf4472c, 5);
+			box$1(x, 29, u, 5, 59, 2.1, 5398635, 35);
+			box$1(x, 29, u - side * 1.08, 2.8, 58, .21, accent, 56);
+			box$1(x, 59, u, 5.6, .44, 2.84, 0xf4472c, 5);
 			lightPoints.push([
 				x,
 				59.39,
@@ -33901,15 +34119,15 @@ function channel(z, index) {
 				0xff391e
 			]);
 			for (let y of [36, 52]) {
-				box(x, y, z, 4, 2, 23, 7834005, 35);
-				box(x - 2.1 * side, y, z, .09, .19, 21.1, accent, 56);
+				box$1(x, y, z, 4, 2, 23, 7834005, 35);
+				box$1(x - 2.1 * side, y, z, .09, .19, 21.1, accent, 56);
 			}
 		}
 	}
 	for (let x of [2010, 2470]) {
-		for (let s of [-1, 1]) box(x, 4, z + 10.8 * s, .44, 8, .52, 0xabb3ba, 35);
-		box(x, 8, z, .59, .42, 22, 4279385, 35);
-		box(x, 7.2, z, .49, 2.1, 20, 1719875, 35);
+		for (let s of [-1, 1]) box$1(x, 4, z + 10.8 * s, .44, 8, .52, 0xabb3ba, 35);
+		box$1(x, 8, z, .59, .42, 22, 4279385, 35);
+		box$1(x, 7.2, z, .49, 2.1, 20, 1719875, 35);
 		for (let s of [-1, 1]) {
 			let word = s < 0 ? "PACIFIC EAST" : "PALM COAST";
 			let mark = data.length;
@@ -33950,24 +34168,24 @@ function tower(x, z, w, d, h, kind, side = 1) {
 		walls36.style = S36;
 		walls36.hid = podium ? 1 : 0;
 	}
-	box(x, h * .5, z, w * 2, h, d * 2, color, 8);
+	box$1(x, h * .5, z, w * 2, h, d * 2, color, 8);
 	if (walls36) walls36.hid = 0;
-	box(x, h + .25, z, w * 2 + 1, .53, d * 2 + 1, roof36(x, z), 35);
+	box$1(x, h + .25, z, w * 2 + 1, .53, d * 2 + 1, roof36(x, z), 35);
 	if (walls36) walls36.trim(x, z, w, d, h, podium ? 3.7 : 3.2, S36);
 	if (podium) {
-		box(x, 1.59, z, w * 2 + 1, 3.18, d * 2 + 1, 5065541, 59);
-		box(x, 3.39, z, w * 2 + 2, .44, d * 2 + 2, walls36 ? walls36.band(S36[0]) : 2371129, 35);
-		if (!walls36 || walls36.rnd(x, z, 8) < .34) box(x, 3.636, z, w * 2 + 1.54, .138, d * 2 + 1.54, sign, 56);
+		box$1(x, 1.59, z, w * 2 + 1, 3.18, d * 2 + 1, 5065541, 59);
+		box$1(x, 3.39, z, w * 2 + 2, .44, d * 2 + 2, walls36 ? walls36.band(S36[0]) : 2371129, 35);
+		if (!walls36 || walls36.rnd(x, z, 8) < .34) box$1(x, 3.636, z, w * 2 + 1.54, .138, d * 2 + 1.54, sign, 56);
 	}
 	if (h > 49) {
 		let crown = kind === 0 ? h * .187 : kind === 1 ? 8 : 4;
-		box(x, h + crown * .5, z, 1.48 * w, crown, 1.46 * d, color, 8);
+		box$1(x, h + crown * .5, z, 1.48 * w, crown, 1.46 * d, color, 8);
 		if (walls36) {
-			box(x, h + crown + .05, z, 1.54 * w, .9, 1.52 * d, 9278097, 35);
-			box(x, h + crown - .62, z, 1.5 * w, .16, 1.48 * d, sign, 56);
-			box(x + w * .2, h + crown + 1.5, z - d * .16, w * .5, 2.2, d * .44, 8357511, 35);
-			box(x - w * .34, h + crown + 1, z + d * .3, w * .3, 1.1, d * .26, 0x9ba1a2, 35);
-		} else box(x, h + crown, z, 1.52 * w, .72, 1.5 * d, sign, 56);
+			box$1(x, h + crown + .05, z, 1.54 * w, .9, 1.52 * d, 9278097, 35);
+			box$1(x, h + crown - .62, z, 1.5 * w, .16, 1.48 * d, sign, 56);
+			box$1(x + w * .2, h + crown + 1.5, z - d * .16, w * .5, 2.2, d * .44, 8357511, 35);
+			box$1(x - w * .34, h + crown + 1, z + d * .3, w * .3, 1.1, d * .26, 0x9ba1a2, 35);
+		} else box$1(x, h + crown, z, 1.52 * w, .72, 1.5 * d, sign, 56);
 		if (h > 95) {
 			rod([
 				x,
@@ -33978,7 +34196,7 @@ function tower(x, z, w, d, h, kind, side = 1) {
 				h + crown + 23,
 				z
 			], .49, 0xabb7c8, 35, 5, .145);
-			box(x, h + crown + 23, z, .65, .43, .65, 0xff431c, 5);
+			box$1(x, h + crown + 23, z, .65, .43, .65, 0xff431c, 5);
 			lightPoints.push([
 				x,
 				h + crown + 23,
@@ -33988,18 +34206,18 @@ function tower(x, z, w, d, h, kind, side = 1) {
 			]);
 		}
 		if (kind % 2 === 0) for (let s of [-1, 1]) if (walls36) {
-			if (S36[0] < .3) for (let t of [-1, 1]) box(x + (w - .22) * s, .5 * h, z + (d - .22) * t, .89, h, .89, 0xb4bec1, 35);
-		} else box(x + (w - .22) * s, .5 * h, z, .89, h, d * 2 + .45, 0xb4bec1, 35);
-		if (kind === 1) for (let y = 16; y < h; y += 23) box(x, y, z, 2 * w + .51, .55, 2 * d + .5, 3556690, 35);
-	} else if (h > 12) box(x, h + 1.1, z, w * .96, 2.16, d * .63, walls36 ? 8751498 : 6584198, 35);
+			if (S36[0] < .3) for (let t of [-1, 1]) box$1(x + (w - .22) * s, .5 * h, z + (d - .22) * t, .89, h, .89, 0xb4bec1, 35);
+		} else box$1(x + (w - .22) * s, .5 * h, z, .89, h, d * 2 + .45, 0xb4bec1, 35);
+		if (kind === 1) for (let y = 16; y < h; y += 23) box$1(x, y, z, 2 * w + .51, .55, 2 * d + .5, 3556690, 35);
+	} else if (h > 12) box$1(x, h + 1.1, z, w * .96, 2.16, d * .63, walls36 ? 8751498 : 6584198, 35);
 	if (kind === 2 || kind === 3) {
 		for (let y = 7; y < h - .3; y += 6.5) {
 			let a = w * .72, b = z + side * (d + .95);
-			box(x, y, b, 2 * a, .36, 2.18, 0xd7cabb, 35);
-			box(x, y + .54, b + side * .96, 2 * a, .95, .088, walls36 ? 9414832 : 3625049, walls36 ? 2 : 35);
-			box(x, y + 1.1, b + side * .96, 2 * a, .065, .109, 0xd1d3cb, 35);
+			box$1(x, y, b, 2 * a, .36, 2.18, 0xd7cabb, 35);
+			box$1(x, y + .54, b + side * .96, 2 * a, .95, .088, walls36 ? 9414832 : 3625049, walls36 ? 2 : 35);
+			box$1(x, y + 1.1, b + side * .96, 2 * a, .065, .109, 0xd1d3cb, 35);
 		}
-	} else if (kind === 0 && !walls36) for (let s of [-1, 1]) box(x + s * w * .74, h * .5, z + side * (d + .24), .49, h, .51, sign, 56);
+	} else if (kind === 0 && !walls36) for (let s of [-1, 1]) box$1(x + s * w * .74, h * .5, z + side * (d + .24), .49, h, .51, sign, 56);
 	if (podium && kind < 4) canopies.push([
 		x,
 		z + side * (d + .66),
@@ -34076,8 +34294,8 @@ function carPark(x, z, rows, cols) {
 	}
 	for (let s of [-1, 1]) {
 		let a = x + s * (wide / 2 + 6);
-		box(a, 1.81, z, .128, 3.62, .154, 0xbabfbc, 35);
-		box(a, 3.32, z, 1.87, 1.91, .177, 1394073, 35);
+		box$1(a, 1.81, z, .128, 3.62, .154, 0xbabfbc, 35);
+		box$1(a, 3.32, z, 1.87, 1.91, .177, 1394073, 35);
 		stripeText("P", a, 3.32, z + .103, .239, 0xffffff);
 		for (let b of [-1, 1]) lampPost(x + s * (wide / 2 + .84), z + b * (rows * 7.4));
 	}
@@ -34093,8 +34311,8 @@ function drivewayCar(car) {
 }
 function landmark(kind, x, z) {
 	function label(word, u, h, b, size, accent) {
-		box(u, h, b, word.length * 6.3 * size + 2, 7.4 * size, .32, 1649979, 35);
-		box(u, h - 3.82 * size, b, word.length * 6.3 * size + 2, .21, .45, accent, 56);
+		box$1(u, h, b, word.length * 6.3 * size + 2, 7.4 * size, .32, 1649979, 35);
+		box$1(u, h - 3.82 * size, b, word.length * 6.3 * size + 2, .21, .45, accent, 56);
 		stripeText(word, u, h, b + .23, size, 0xf3ffff);
 	}
 	if (kind === "lot") {
@@ -34105,7 +34323,7 @@ function landmark(kind, x, z) {
 			promenade(x + s * 56, z, 1, 44, 7);
 		}
 		label("PARKING", x, 6, z - 58, .65, 1810943);
-		for (let s of [-1, 1]) box(x + s * 12.4, 3, z - 58, .4, 6, .4, 0xd0d5dd, 35);
+		for (let s of [-1, 1]) box$1(x + s * 12.4, 3, z - 58, .4, 6, .4, 0xd0d5dd, 35);
 	}
 	if (kind === "hotel" || kind === "mall" || kind === "hospital") {
 		let hospital = kind === "hospital", hotel = kind === "hotel";
@@ -34113,16 +34331,16 @@ function landmark(kind, x, z) {
 		let H = hospital ? 42 : hotel ? 102 : 21;
 		tower(x, z - 44, 41, 21, H, hospital ? 1 : hotel ? 3 : 2);
 		physicalBox(x, 6.5, z - 29, 157, 13, 51, 4548729, 8);
-		box(x, 2.85, z - 2.95, 155, 5.7, 1.55, 6647925, 59);
-		box(x, 6.06, z, 155, .47, 8, 0xc4bca9, 35);
-		for (let i = -7; i <= 7; i++) if (i !== 0) box(x + 10 * i, 3, z + 3.55, .44, 6, .44, 0xddd4c9, 35);
+		box$1(x, 2.85, z - 2.95, 155, 5.7, 1.55, 6647925, 59);
+		box$1(x, 6.06, z, 155, .47, 8, 0xc4bca9, 35);
+		for (let i = -7; i <= 7; i++) if (i !== 0) box$1(x + 10 * i, 3, z + 3.55, .44, 6, .44, 0xddd4c9, 35);
 		for (let s of [-1, 1]) {
 			tower(x + s * 62, z - 52, 16, 15, hospital ? 24 : hotel ? 49 : 19, 1);
-			box(x + 65 * s, 8, z - 2.9, 23, 16, .61, 8675149, 35);
-			for (let j = -2; j <= 2; j++) box(x + s * 65 + 3 * j, 8, z - 2.5, .49, 15.9, .59, accent, 56);
+			box$1(x + 65 * s, 8, z - 2.9, 23, 16, .61, 8675149, 35);
+			for (let j = -2; j <= 2; j++) box$1(x + s * 65 + 3 * j, 8, z - 2.5, .49, 15.9, .59, accent, 56);
 		}
 		if (hospital) {
-			for (let s of [-1, 1]) for (let t of [0, 1]) box(x + s * 29, H - 7, z - 22.27, t ? 8 : 2.3, t ? 2.3 : 8, .36, 0xff2424, 56);
+			for (let s of [-1, 1]) for (let t of [0, 1]) box$1(x + s * 29, H - 7, z - 22.27, t ? 8 : 2.3, t ? 2.3 : 8, .36, 0xff2424, 56);
 		}
 		label(hospital ? "PACIFIC HOSPITAL" : hotel ? "THE IMPERIAL" : "SKYLINE GALLERIA", x, 10.21, z - 2, 1, accent);
 		carPark(x, z + 49, 3, 24);
@@ -34152,8 +34370,8 @@ function landmark(kind, x, z) {
 			for (let h of [7, 17]) rod(p(a, h, 1.11), p(b, h, 1.11), .28, 0xff6823, 56, 4);
 			if (j % 6 === 0) {
 				let [v, , b] = p(a, 0, .95);
-				box(v, 17, b, .55, 34, .55, 0xe8dfcd, 35);
-				box(v, 34, b, 7, 2, 1, 0xf7ffff, 5);
+				box$1(v, 17, b, .55, 34, .55, 0xe8dfcd, 35);
+				box$1(v, 34, b, 7, 2, 1, 0xf7ffff, 5);
 				lightPoints.push([
 					v,
 					34,
@@ -34166,7 +34384,7 @@ function landmark(kind, x, z) {
 		label("PACIFIC ARENA", x, 12, z + 33, .738, 0xef501a);
 		for (let s of [-1, 1]) {
 			carPark(x + s * 45, z + 60, 2, 12);
-			box(x + s * 27, 7, z + 32.9, .66, 14, .68, 0x9c9493, 35);
+			box$1(x + s * 27, 7, z + 32.9, .66, 14, .68, 0x9c9493, 35);
 		}
 		promenade(x, z + 38, 0, 129, 39);
 	}
@@ -34174,23 +34392,23 @@ function landmark(kind, x, z) {
 		plaza(x, z, 178, 174, 7369848, .033, 41);
 		tower(x, z - 49, 42, 20, 9, 4);
 		label("EAST MART", x, 7, z - 28, .62, 8838706);
-		box(x, 7, z + 18, 116, .87, 38, 536386, 35);
-		box(x, 7.44, z + 18, 116.2, .36, 38.3, 7924266, 56);
+		box$1(x, 7, z + 18, 116, .87, 38, 536386, 35);
+		box$1(x, 7.44, z + 18, 116.2, .36, 38.3, 7924266, 56);
 		for (let j = -2; j <= 2; j++) {
 			let a = x + j * 22;
 			physicalBox(a, 3.22, z + 17, 1, 6.44, 1, 0xf1efdb);
-			box(a, 6.49, z + 18, 4, .16, 31, 0xe7faff, 5);
+			box$1(a, 6.49, z + 18, 4, .16, 31, 0xe7faff, 5);
 			for (let s of [-1, 1]) {
 				let u = z + 17 + 12 * s;
 				physicalBox(a, 1.06, u, 1.83, 2.13, 1.21, 4953927);
-				box(a, 1.44, u, 1.38, .67, 1.36, 1384498, 35);
-				box(a, 1.51, u, .87, .24, 1.41, 0xa6ebfc, 5);
+				box$1(a, 1.44, u, 1.38, .67, 1.36, 1384498, 35);
+				box$1(a, 1.51, u, .87, .24, 1.41, 0xa6ebfc, 5);
 				plaza(a, u, 3.45, 5.4, 0xf5c832, .081);
 			}
 		}
 		for (let s of [-1, 1]) {
 			physicalBox(x + s * 65, 5, z + 60, 3.8, 10, 1.59, 1921110);
-			box(x + s * 65, 8, z + 60, 5.9, 2.6, 1.75, 8313411, 56);
+			box$1(x + s * 65, 8, z + 60, 5.9, 2.6, 1.75, 8313411, 56);
 		}
 		label("VOLT", x, 7.3, z + 37.3, .57, 7925557);
 		promenade(x, z - 24, 0, 70, 9);
@@ -34261,10 +34479,10 @@ function landmark(kind, x, z) {
 	}
 	if (kind === "station") {
 		physicalBox(x, 5, z - 38, 122, 10, 73, 4288390, 8);
-		box(x, 10.36, z - 38, 131, .63, 77, 2830390, 35);
+		box$1(x, 10.36, z - 38, 131, .63, 77, 2830390, 35);
 		for (let i = -4; i <= 4; i++) {
 			let v = x + i * 14;
-			box(v, 5, z - .93, .73, 10, 1.2, 0xf1f1f1, 35);
+			box$1(v, 5, z - .93, .73, 10, 1.2, 0xf1f1f1, 35);
 			for (let s of [-1, 1]) rod([
 				v,
 				.16,
@@ -34275,8 +34493,8 @@ function landmark(kind, x, z) {
 				z + 36 + s * 13
 			], .37, 0xb6b6ba, 35, 6);
 		}
-		box(x, 8.25, z + 36, 134, .74, 33, 3425625, 35);
-		box(x, 8.68, z + 36, 135, .27, 33, 4513515, 56);
+		box$1(x, 8.25, z + 36, 134, .74, 33, 3425625, 35);
+		box$1(x, 8.68, z + 36, 135, .27, 33, 4513515, 56);
 		label("CENTRAL STATION", x, 8, z + .3, 1, 5423348);
 		for (let j = 0; j < 6; j++) {
 			stops.push([x + 23 * j - 58, z + 42]);
@@ -34381,8 +34599,8 @@ function landmark(kind, x, z) {
 			0,
 			30
 		]) for (const s of [-1, 1]) {
-			box(x + s * 13.6, 4, z + b, .16, 8, .16, 9410458, 35);
-			box(x + s * 12.9, 8, z + b, 1.5, .14, .4, 0xfff0d0, 5);
+			box$1(x + s * 13.6, 4, z + b, .16, 8, .16, 9410458, 35);
+			box$1(x + s * 12.9, 8, z + b, 1.5, .14, .4, 0xfff0d0, 5);
 			lightPoints.push([
 				x + s * 11.5,
 				7.4,
@@ -34394,8 +34612,8 @@ function landmark(kind, x, z) {
 		for (const a of [-46, 52]) {
 			const red = 0xc8451f, leg = 0xd9552a;
 			for (const e of [-3.6, 3.6]) {
-				box(x + a + e, 30.6, z - 28, 1.5, 2.3, 150, red, 35);
-				box(x + a + e, 31.95, z - 28, 1.7, .24, 150.4, wht, 35);
+				box$1(x + a + e, 30.6, z - 28, 1.5, 2.3, 150, red, 35);
+				box$1(x + a + e, 31.95, z - 28, 1.7, .24, 150.4, wht, 35);
 				for (let v = -100; v <= 44; v += 6) rod([
 					x + a + e - .76,
 					29.5,
@@ -34415,7 +34633,7 @@ function landmark(kind, x, z) {
 						29.6,
 						z + t
 					], .62, leg, 35, 8);
-					box(x + a + e * 2.1, .75, z + f, 3.2, 1.5, 1.3, 2830129, 35);
+					box$1(x + a + e * 2.1, .75, z + f, 3.2, 1.5, 1.3, 2830129, 35);
 					for (const p of [-1, 1]) rod([
 						x + a + e * 2.1 + p,
 						.42,
@@ -34434,7 +34652,7 @@ function landmark(kind, x, z) {
 				}
 			}
 			for (const f of [-91, 31.5]) {
-				box(x + a, 2.6, z + f, 16, 1, 1, leg, 35);
+				box$1(x + a, 2.6, z + f, 16, 1, 1, leg, 35);
 				rod([
 					x + a - 7.4,
 					3,
@@ -34453,14 +34671,14 @@ function landmark(kind, x, z) {
 					17,
 					z + f * .99
 				], .2, leg, 35, 6);
-				box(x + a, 29, z + (f < 0 ? -88 : 28.5), 8.4, 1.2, 1.2, leg, 35);
-				box(x + a, .06, z + f, 120, .08, .16, 7106416, 3);
+				box$1(x + a, 29, z + (f < 0 ? -88 : 28.5), 8.4, 1.2, 1.2, leg, 35);
+				box$1(x + a, .06, z + f, 120, .08, .16, 7106416, 3);
 			}
 			const t = a < 0 ? -30 : 6;
-			box(x + a, 32.7, z + t, 9.4, 1.6, 6.4, 3752778, 35);
-			box(x + a, 33.8, z + t, 6, .8, 4, wht, 35);
-			box(x + a + 2.6, 27.3, z + t + 1.2, 2.2, 2.3, 2.3, wht, 35);
-			box(x + a + 2.6, 27.2, z + t + 2.4, 1.9, 1.5, .1, 1780275, 2);
+			box$1(x + a, 32.7, z + t, 9.4, 1.6, 6.4, 3752778, 35);
+			box$1(x + a, 33.8, z + t, 6, .8, 4, wht, 35);
+			box$1(x + a + 2.6, 27.3, z + t + 1.2, 2.2, 2.3, 2.3, wht, 35);
+			box$1(x + a + 2.6, 27.2, z + t + 2.4, 1.9, 1.5, .1, 1780275, 2);
 			for (const p of [-1, 1]) for (const q of [-1, 1]) rod([
 				x + a + p * 2.1,
 				31.6,
@@ -34470,11 +34688,11 @@ function landmark(kind, x, z) {
 				14.4,
 				z + t + q * .8
 			], .035, 1645340, 35, 4);
-			box(x + a, 14.1, z + t, 6.4, .5, 2.3, yel, 35);
+			box$1(x + a, 14.1, z + t, 6.4, .5, 2.3, yel, 35);
 			shipBox36(x + a, 11.2, z + t, a < 0 ? 2051705 : 9318178, "x", a < 0 ? "NORDHAVN" : "ORCA");
-			box(x + a, 31.2, z + 47.2, 7.6, 2, .2, 1382683, 35);
+			box$1(x + a, 31.2, z + 47.2, 7.6, 2, .2, 1382683, 35);
 			stripeText("FOUNDRY", x + a, 31.2, z + 47.4, .2, 0xffffff);
-			for (const p of [-1, 1]) box(x + a + p * 3.6, 33.2, z + 46, .4, .4, .4, 0xff2a18, 5);
+			for (const p of [-1, 1]) box$1(x + a + p * 3.6, 33.2, z + 46, .4, .4, .4, 0xff2a18, 5);
 		}
 		for (const [a, b] of [
 			[-90, -60],
@@ -34503,7 +34721,7 @@ function landmark(kind, x, z) {
 			], 1.7, 6449516, 35, 12);
 			for (let i = 0; i < 6; i++) {
 				const q = i * T / 6;
-				box(x + a + 1.6 * cos(q), 26.2, z + b + 1.6 * sin(q), .7, .4, .7, 0xfff6df, 5);
+				box$1(x + a + 1.6 * cos(q), 26.2, z + b + 1.6 * sin(q), .7, .4, .7, 0xfff6df, 5);
 			}
 			for (const p of [-1, 1]) lightPoints.push([
 				x + a + p * 7,
@@ -34520,23 +34738,23 @@ function landmark(kind, x, z) {
 			]);
 		}
 		for (const s of [-1, 1]) {
-			box(x + s * 13.4, 4.1, z + 84, 1, 8.2, 1, 2898500, 35);
+			box$1(x + s * 13.4, 4.1, z + 84, 1, 8.2, 1, 2898500, 35);
 			blocks.push([
 				x + s * 13.4,
 				z + 84,
 				.6,
 				.6
 			]);
-			box(x + s * 8.9, 1.45, z + 80, 2.2, 2.9, 3.6, 0xeceae2, 35);
-			box(x + s * 8.9, 1.9, z + 80, 2.26, 1.1, 3, 1911861, 2);
-			box(x + s * 8.9, 3, z + 80, 2.9, .2, 4.4, 0xc8451f, 35);
+			box$1(x + s * 8.9, 1.45, z + 80, 2.2, 2.9, 3.6, 0xeceae2, 35);
+			box$1(x + s * 8.9, 1.9, z + 80, 2.26, 1.1, 3, 1911861, 2);
+			box$1(x + s * 8.9, 3, z + 80, 2.9, .2, 4.4, 0xc8451f, 35);
 			blocks.push([
 				x + s * 8.9,
 				z + 80,
 				1.3,
 				2
 			]);
-			box(x + s * 7.2, .55, z + 78.4, .36, 1.1, .36, yel, 35);
+			box$1(x + s * 7.2, .55, z + 78.4, .36, 1.1, .36, yel, 35);
 			rod([
 				x + s * 7.2,
 				1,
@@ -34583,7 +34801,7 @@ function landmark(kind, x, z) {
 					], .014, 0x9aa3a5, 35, 3);
 				}
 			}
-			box(x + s * 54, .2, z + 88, 79, .4, .3, 0xb9b8b1, 35);
+			box$1(x + s * 54, .2, z + 88, 79, .4, .3, 0xb9b8b1, 35);
 			blocks.push([
 				x + s * 54,
 				z + 88,
@@ -34600,29 +34818,29 @@ function landmark(kind, x, z) {
 				0xffe8c4
 			]);
 		}
-		box(x, 8.7, z + 84, 28, 1.8, 1.1, 2042933, 35);
-		box(x, 7.72, z + 84, 28, .14, 1.2, 0xff7a2c, 56);
+		box$1(x, 8.7, z + 84, 28, 1.8, 1.1, 2042933, 35);
+		box$1(x, 7.72, z + 84, 28, .14, 1.2, 0xff7a2c, 56);
 		stripeText("FOUNDRY PORT", x, 8.72, z + 84.62, .21, 0xffffff);
 		stripeText("FOUNDRY PORT", x, 8.72, z + 83.38, .21, 0xffffff, -1);
-		box(x - 66, 5.4, z + 60, 34, 10.8, 13, 0x9fb0b8, 8);
-		box(x - 66, 11, z + 60, 35, .5, 14, 0xd9dbd8, 35);
+		box$1(x - 66, 5.4, z + 60, 34, 10.8, 13, 0x9fb0b8, 8);
+		box$1(x - 66, 11, z + 60, 35, .5, 14, 0xd9dbd8, 35);
 		blocks.push([
 			x - 66,
 			z + 60,
 			17.4,
 			7
 		]);
-		for (const p of [-8, 6]) box(x - 66 + p, 12, z + 59, 3, 1.6, 2.4, 9278871, 35);
+		for (const p of [-8, 6]) box$1(x - 66 + p, 12, z + 59, 3, 1.6, 2.4, 9278871, 35);
 		const truck = (a, b, c, n) => {
 			const X = x + a, Z = z + b;
-			box(X, 1, Z, 2.3, .34, 13, 2764079, 35);
+			box$1(X, 1, Z, 2.3, .34, 13, 2764079, 35);
 			shipBox36(X, 1.18, Z + .4, c, "z");
-			box(X, 1.85, Z - 8.1, 2.46, 2.5, 2.3, n, 71);
-			box(X, 3.25, Z - 7.7, 2.4, .5, 1.5, n, 71);
-			box(X, 2.42, Z - 9.27, 2.2, 1, .06, 1318954, 2);
+			box$1(X, 1.85, Z - 8.1, 2.46, 2.5, 2.3, n, 71);
+			box$1(X, 3.25, Z - 7.7, 2.4, .5, 1.5, n, 71);
+			box$1(X, 2.42, Z - 9.27, 2.2, 1, .06, 1318954, 2);
 			for (const s of [-1, 1]) {
-				box(X + s * 1.24, 2.4, Z - 8.35, .05, .85, 1.1, 1318954, 2);
-				box(X + s * .86, .95, Z - 9.29, .42, .22, .05, 0xfff4d8, 56);
+				box$1(X + s * 1.24, 2.4, Z - 8.35, .05, .85, 1.1, 1318954, 2);
+				box$1(X + s * .86, .95, Z - 9.29, .42, .22, .05, 0xfff4d8, 56);
 				rod([
 					X + s * 1.36,
 					1.3,
@@ -34633,8 +34851,8 @@ function landmark(kind, x, z) {
 					Z - 7.05
 				], .09, 0xc9ced0, 3, 8);
 			}
-			box(X, 1.25, Z - 9.28, 1.3, .8, .06, 1776927, 35);
-			box(X, .7, Z - 9.2, 2.46, .42, .4, 0xd7dadb, 3);
+			box$1(X, 1.25, Z - 9.28, 1.3, .8, .06, 1776927, 35);
+			box$1(X, .7, Z - 9.2, 2.46, .42, .4, 0xd7dadb, 3);
 			for (const v of [
 				-8.4,
 				-5.6,
@@ -34678,7 +34896,7 @@ function landmark(kind, x, z) {
 			let u = 16 * i + x, b = z + j * 34;
 			if ((i + 2 * j) % 3 === 0) continue;
 			let h = 1 + Math.floor(dice() * 3);
-			for (let k = 0; k < h; k++) box(u, 1.6 + 3.2 * k, b, 12.6, 3.19, 5.2, chooseFrom([
+			for (let k = 0; k < h; k++) box$1(u, 1.6 + 3.2 * k, b, 12.6, 3.19, 5.2, chooseFrom([
 				0xa8482b,
 				3892094,
 				0xd0b449,
@@ -34694,7 +34912,7 @@ function landmark(kind, x, z) {
 		for (let i of [-1, 1]) {
 			let v = x + i * 54;
 			physicalBox(v, 23, z, 4, 46, 4, 0xdd7527);
-			box(v, 45, z, 6, 2, 117, 0xf3902a, 35);
+			box$1(v, 45, z, 6, 2, 117, 0xf3902a, 35);
 			for (let s of [-1, 1]) rod([
 				v,
 				57,
@@ -34704,8 +34922,8 @@ function landmark(kind, x, z) {
 				46,
 				z + s * 55
 			], .24, 0xaaa49a, 35, 5);
-			box(v, 52, z, 1.1, 12, 1.1, 0xe0ac33, 35);
-			box(v, 42, z + 32, 5.4, 4, 6, 2702403, 8);
+			box$1(v, 52, z, 1.1, 12, 1.1, 0xe0ac33, 35);
+			box$1(v, 42, z + 32, 5.4, 4, 6, 2702403, 8);
 		}
 	}
 }
@@ -34739,12 +34957,12 @@ for (let i = 0; i < avenues.length - 1; i++) for (let j = 0; j < streets.length 
 	}
 	for (let s of [-1, 1]) {
 		let f = z + s * (d - 13.55), g = x + s * (w - 13.55);
-		box(x, .054, f, w * 2 - 29, .18, 6.68, 0xaba89f, 41);
-		box(g, .054, z, 6.68, .18, d * 2 - 29, 0xaba89f, 41);
+		box$1(x, .054, f, w * 2 - 29, .18, 6.68, 0xaba89f, 41);
+		box$1(g, .054, z, 6.68, .18, d * 2 - 29, 0xaba89f, 41);
 		for (let p of [0, 1]) {
 			let a = p ? g + s * 3.14 : x, c = p ? z : f + s * 3.14, m = p ? d : w;
 			if (use && s === 1 && p === 0) continue;
-			box(a, .169, c, p ? .25 : 2 * m - 28, .14, p ? 2 * m - 28 : .25, 0xd7d1bc, 35);
+			box$1(a, .169, c, p ? .25 : 2 * m - 28, .14, p ? 2 * m - 28 : .25, 0xd7d1bc, 35);
 		}
 		if (!use || s < 0) promenade(x, f, 0, 2 * w - 39, dense ? 18 : 6);
 		if (dense || use) promenade(g, z, 1, 2 * d - 38, dense ? 9 : 5);
@@ -34754,8 +34972,8 @@ for (let i = 0; i < avenues.length - 1; i++) for (let j = 0; j < streets.length 
 			if (k % 2 === 0) {
 				boulevardLamp(-s, g + 1.6 * s, z + 36 * k, lightPoints);
 				let point = a + 7.5;
-				box(point, 4, f + s * 1.72, .14, 8, .14, 4408903, 35);
-				box(point, 8, f + s * 2.82, .36, .183, 2.62, 0xfce7c8, 5);
+				box$1(point, 4, f + s * 1.72, .14, 8, .14, 4408903, 35);
+				box$1(point, 8, f + s * 2.82, .36, .183, 2.62, 0xfce7c8, 5);
 				lightPoints.push([
 					point,
 					7.85,
@@ -34788,16 +35006,16 @@ function zebra(x, z) {
 	}
 	for (let s of [-1, 1]) for (let b of [-1, 1]) {
 		let u = x + s * 11.17, v = z + b * 11.17;
-		box(u, 2.6, v, .136, 5.2, .136, 2172723, 35);
-		box(u, 4.19, v, .57, 1.69, .59, 1119776, 35);
+		box$1(u, 2.6, v, .136, 5.2, .136, 2172723, 35);
+		box$1(u, 4.19, v, .57, 1.69, .59, 1119776, 35);
 		let colors = [
 			0xf32924,
 			0xffb51b,
 			3342214
 		];
 		for (let j of [0, 2]) {
-			box(u, 4.67 - j * .48, v + b * .318, .32, .314, .065, j === 0 ? colors[j] : 2245444, j === 0 ? 5 : 35);
-			box(u + s * .313, 4.67 - j * .48, v, .065, .314, .32, j === 2 ? colors[j] : 4596005, j === 2 ? 5 : 35);
+			box$1(u, 4.67 - j * .48, v + b * .318, .32, .314, .065, j === 0 ? colors[j] : 2245444, j === 0 ? 5 : 35);
+			box$1(u + s * .313, 4.67 - j * .48, v, .065, .314, .32, j === 2 ? colors[j] : 4596005, j === 2 ? 5 : 35);
 		}
 	}
 	addTile(x, z);
@@ -34836,10 +35054,10 @@ for (let a = 0; a < cityX.length - 1; a++) for (let z of cityZ.slice(1, -1)) {
 }
 for (let j = 0; j < 10; j++) {
 	let x = 3480 + j * 220;
-	box(x + 110, 12.05, 100, 220, .91, 8.48, 8948113, 35);
+	box$1(x + 110, 12.05, 100, 220, .91, 8.48, 8948113, 35);
 	for (let s of [-1, 1]) {
-		box(x + 110, 12.73, 100 + s * 4.06, 220, .75, .23, 0xc0c4c4, 35);
-		box(x + 110, 12.38, 100 + s * 4.28, 220, .136, .19, 4443131, 56);
+		box$1(x + 110, 12.73, 100 + s * 4.06, 220, .75, .23, 0xc0c4c4, 35);
+		box$1(x + 110, 12.38, 100 + s * 4.28, 220, .136, .19, 4443131, 56);
 	}
 	for (let a of [
 		x + 35,
@@ -34847,7 +35065,7 @@ for (let j = 0; j < 10; j++) {
 		x + 186
 	]) {
 		for (let s of [-1, 1]) {
-			box(a, 4.12, 100 + s * 11.78, 1.32, 8.24, 1.04, 0xa4a7a5, 35);
+			box$1(a, 4.12, 100 + s * 11.78, 1.32, 8.24, 1.04, 0xa4a7a5, 35);
 			rod([
 				a,
 				7.73,
@@ -35416,35 +35634,35 @@ if (walls36) walls36.dress = false;
 			.135,
 			z1
 		], c, 88), N = 22, pitch = 11.8, X = (i) => -L / 2 + 6.1 + i * pitch, wht = 0xf1f1ec;
-		box(0, .03, -20.4, L + 50, .18, 13, 3422527, 36);
-		box(0, .6, -14.6, L + 4, 1.2, .34, 0xdfe3e4, 35);
-		box(0, 1.24, -14.6, L + 4, .08, .46, teal, 35);
+		box$1(0, .03, -20.4, L + 50, .18, 13, 3422527, 36);
+		box$1(0, .6, -14.6, L + 4, 1.2, .34, 0xdfe3e4, 35);
+		box$1(0, 1.24, -14.6, L + 4, .08, .46, teal, 35);
 		paint(-L / 2 - 20, L / 2 + 20, -18.2, -18.05, wht);
 		paint(-L / 2 - 20, L / 2 + 20, -21.3, -21.15, wht);
-		box(0, .05, -32, L, .16, 11.4, 0x9aa1a5, 71);
-		box(0, 4.5, -32, L, .14, 11, 0xe6e9ea, 35);
-		box(0, 3, -39.6, L, 6, 4, 0xdfe4e6, 35);
-		box(0, 5.3, -27.1, L, 1.5, 1.2, 0xe9edee, 35);
-		for (let i = 0; i <= N; i++) box(X(i) - pitch / 2, 2.3, -32, i % 2 ? .5 : 1.3, 4.6, 11, 0xe3e7e8, 35);
+		box$1(0, .05, -32, L, .16, 11.4, 0x9aa1a5, 71);
+		box$1(0, 4.5, -32, L, .14, 11, 0xe6e9ea, 35);
+		box$1(0, 3, -39.6, L, 6, 4, 0xdfe4e6, 35);
+		box$1(0, 5.3, -27.1, L, 1.5, 1.2, 0xe9edee, 35);
+		for (let i = 0; i <= N; i++) box$1(X(i) - pitch / 2, 2.3, -32, i % 2 ? .5 : 1.3, 4.6, 11, 0xe3e7e8, 35);
 		for (let i = 0; i < N; i++) {
 			const x = X(i), t = i >> 1, c = teams36[t % 11], v = (q) => fract36((i + 1) * .618034 * q + q * .37), dk = t % 11 === 4 ? 0xc9ced2 : 1777444;
 			for (const s of [-1, 1]) {
-				box(x + s * 2.6, 4.4, -31.6, .34, .07, 8.6, 0xfff9ee, 5);
-				box(x + s * (pitch / 2 - .7), 2.5, -32, .08, .9, 10, c, 35);
-				box(x + s * 4.55, .62, -34.6, .8, .98, 3.4, c, 35);
-				box(x + s * 4.55, 1.14, -34.6, .86, .06, 3.5, 2764339, 35);
+				box$1(x + s * 2.6, 4.4, -31.6, .34, .07, 8.6, 0xfff9ee, 5);
+				box$1(x + s * (pitch / 2 - .7), 2.5, -32, .08, .9, 10, c, 35);
+				box$1(x + s * 4.55, .62, -34.6, .8, .98, 3.4, c, 35);
+				box$1(x + s * 4.55, 1.14, -34.6, .86, .06, 3.5, 2764339, 35);
 				for (let j = 0; j < 3; j++) for (const h of [
 					.42,
 					.68,
 					.94
-				]) box(x + s * 4.13, h, -35.7 + j * 1.1, .03, .05, .7, 0xc9ced1, 3);
+				]) box$1(x + s * 4.13, h, -35.7 + j * 1.1, .03, .05, .7, 0xc9ced1, 3);
 			}
-			box(x, 2.5, -37.55, 9.4, 3.9, .1, c, 35);
-			box(x, 1.35, -37.46, 9.4, .16, .06, wht, 35);
+			box$1(x, 2.5, -37.55, 9.4, 3.9, .1, c, 35);
+			box$1(x, 1.35, -37.46, 9.4, .16, .06, wht, 35);
 			word(String(i + 1), x, 3.05, -37.44, .3, 0xffffff);
 			for (const [a, w] of [[-3.1, 1.7], [3.1, 1.7]]) {
-				box(x + a, 2.95, -37.4, w, 1, .09, 1119771, 35);
-				box(x + a, 2.95, -37.33, w - .12, .88, .03, i % 3 ? 4034520 : 3651722, 56);
+				box$1(x + a, 2.95, -37.4, w, 1, .09, 1119771, 35);
+				box$1(x + a, 2.95, -37.33, w - .12, .88, .03, i % 3 ? 4034520 : 3651722, 56);
 			}
 			cover36(x, .13, -31.6, i % 2 ? c : t % 2 ? 0xb9bfc4 : 2830390);
 			for (let q = 0; q < 3; q++) {
@@ -35489,9 +35707,9 @@ if (walls36) walls36.dress = false;
 					], 12);
 				}
 			}
-			box(x, 5.3, -26.44, 10.2, 1.1, .08, i % 2 ? c : 1581611, 35);
+			box$1(x, 5.3, -26.44, 10.2, 1.1, .08, i % 2 ? c : 1581611, 35);
 			word(String(i + 1), x, 5.3, -26.36, .15, i % 2 && t % 11 === 6 ? 1581611 : 0xffffff);
-			box(x, 4.62, -26.46, 10.2, .07, .1, teal, 56);
+			box$1(x, 4.62, -26.46, 10.2, .07, .1, teal, 56);
 			paint(x - 3, x + 3, -22, -21.88, 0xf0c420);
 			paint(x - 3, x + 3, -25, -24.88, 0xf0c420);
 			paint(x - 3, x - 2.88, -25, -21.9, 0xf0c420);
@@ -35499,8 +35717,8 @@ if (walls36) walls36.dress = false;
 			for (let q = 0; q < 2 + i % 2; q++) crew36(x - 3.4 + q * 2.9 + v(q + 3) * 1.2, -25.7 - v(q + 6) * .7, c, v(q + 9));
 			if (i % 2 === 0) {
 				const z = -16, a = x + pitch / 2;
-				box(a, 3.05, z + .1, 7.4, .14, 2.3, c, 35);
-				box(a, 3, z - 1.02, 7.4, .34, .08, dk, 35);
+				box$1(a, 3.05, z + .1, 7.4, .14, 2.3, c, 35);
+				box$1(a, 3, z - 1.02, 7.4, .34, .08, dk, 35);
 				for (const s of [-1, 1]) for (const f of [-.8, .9]) rod([
 					a + s * 3.4,
 					.12,
@@ -35510,13 +35728,13 @@ if (walls36) walls36.dress = false;
 					3,
 					z + f
 				], .05, 0xaab2b6, 3, 6);
-				box(a, 1.15, z + .75, 7, .08, .7, 2369838, 35);
+				box$1(a, 1.15, z + .75, 7, .08, .7, 2369838, 35);
 				for (let j = 0; j < 5; j++) {
-					box(a - 2.8 + j * 1.4, 1.62, z + .86, 1.1, .66, .07, 1053721, 35);
-					box(a - 2.8 + j * 1.4, 1.62, z + .81, 1, .56, .03, j % 2 ? 3114704 : 3519624, 56);
+					box$1(a - 2.8 + j * 1.4, 1.62, z + .86, 1.1, .66, .07, 1053721, 35);
+					box$1(a - 2.8 + j * 1.4, 1.62, z + .81, 1, .56, .03, j % 2 ? 3114704 : 3519624, 56);
 				}
 				for (let j = 0; j < 4; j++) {
-					box(a - 2.1 + j * 1.4, .86, z - .15, .42, .08, .42, 2304045, 35);
+					box$1(a - 2.1 + j * 1.4, .86, z - .15, .42, .08, .42, 2304045, 35);
 					rod([
 						a - 2.1 + j * 1.4,
 						.12,
@@ -35530,14 +35748,14 @@ if (walls36) walls36.dress = false;
 				}
 			}
 		}
-		box(0, 9.4, -35, L - 6, 6.4, 17, 4157324, 8);
-		box(0, 6.2, -31, L + 4, .5, 22, 0xf2f5f5, 35);
-		box(0, 12.95, -34, L + 2, .5, 22, 0xf2f5f5, 35);
-		box(0, 6.2, -19.9, L + 4, .18, .2, teal, 56);
-		box(0, 12.95, -22.9, L + 2, .18, .2, teal, 56);
-		box(0, 6.98, -20.3, L + 3, .95, .05, 4285039, 2);
-		box(0, 7.5, -20.3, L + 3, .07, .1, 0xd9dee0, 3);
-		for (let x = -L / 2; x <= L / 2; x += 3.25) box(x, 6.95, -20.26, .06, 1.05, .08, 0xc9d0d3, 3);
+		box$1(0, 9.4, -35, L - 6, 6.4, 17, 4157324, 8);
+		box$1(0, 6.2, -31, L + 4, .5, 22, 0xf2f5f5, 35);
+		box$1(0, 12.95, -34, L + 2, .5, 22, 0xf2f5f5, 35);
+		box$1(0, 6.2, -19.9, L + 4, .18, .2, teal, 56);
+		box$1(0, 12.95, -22.9, L + 2, .18, .2, teal, 56);
+		box$1(0, 6.98, -20.3, L + 3, .95, .05, 4285039, 2);
+		box$1(0, 7.5, -20.3, L + 3, .07, .1, 0xd9dee0, 3);
+		for (let x = -L / 2; x <= L / 2; x += 3.25) box$1(x, 6.95, -20.26, .06, 1.05, .08, 0xc9d0d3, 3);
 		for (let i = 0; i < 70; i++) {
 			const v = fract36(i * .7548777 + .13);
 			if (v < .25) continue;
@@ -35577,8 +35795,8 @@ if (walls36) walls36.dress = false;
 			-23.4
 		], .16, 0xc9d2d6, 3, 6);
 		for (let i = 0; i < 9; i++) {
-			box(-L / 2 + 16 + i * 28.5, 14, -36, 6, 1.6, 3.4, 0xc3c9cc, 35);
-			box(-L / 2 + 22 + i * 28.5, 13.7, -38, 2, 1, 2, 0x9aa3a8, 35);
+			box$1(-L / 2 + 16 + i * 28.5, 14, -36, 6, 1.6, 3.4, 0xc3c9cc, 35);
+			box$1(-L / 2 + 22 + i * 28.5, 13.7, -38, 2, 1, 2, 0x9aa3a8, 35);
 		}
 		for (let i = 0; i < 20; i++) {
 			const x = -L / 2 + 6 + i * 13;
@@ -35592,9 +35810,9 @@ if (walls36) walls36.dress = false;
 				18.2,
 				-24
 			], .05, 0xe3e7e9, 3, 5);
-			box(x + .95, 17.5, -24, 1.8, 1.1, .03, teams36[i % 11], 77);
+			box$1(x + .95, 17.5, -24, 1.8, 1.1, .03, teams36[i % 11], 77);
 		}
-		box(0, 15.2, -25, 50, 3.4, .5, 1055266, 35);
+		box$1(0, 15.2, -25, 50, 3.4, .5, 1055266, 35);
 		word("AURA WORLD RACING", 0, 15.3, -24.6, .42, 0xffffff);
 		for (const s of [-1, 1]) for (const x of [
 			-16,
@@ -35611,7 +35829,7 @@ if (walls36) walls36.dress = false;
 		], .08, 5858668, 35, 5);
 		{
 			const x = L / 2 + 16, z = -34;
-			box(x, 13, z, 12.4, 26, 12.4, 0xdfe4e6, 35);
+			box$1(x, 13, z, 12.4, 26, 12.4, 0xdfe4e6, 35);
 			for (const [a, b, w, d] of [
 				[
 					0,
@@ -35632,26 +35850,26 @@ if (walls36) walls36.dress = false;
 					5.2
 				]
 			]) {
-				box(x + a, 13.4, z + b, w, 24, d, 2572623, 2);
-				for (let y = 3; y < 25; y += 3.4) box(x + a * 1.004, y, z + b * 1.004, w + .1, .16, d + .1, 0xc3cbcf, 3);
+				box$1(x + a, 13.4, z + b, w, 24, d, 2572623, 2);
+				for (let y = 3; y < 25; y += 3.4) box$1(x + a * 1.004, y, z + b * 1.004, w + .1, .16, d + .1, 0xc3cbcf, 3);
 			}
 			for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
 				const u = 3.2 + i * .95;
-				box(x + s * u, 13, z + 6.35, .22, 26, .5, 0xf4f6f6, 35);
-				box(x - 6.35, 13, z + s * u, .5, 26, .22, 0xf4f6f6, 35);
-				box(x + 6.35, 13, z + s * u, .5, 26, .22, 0xf4f6f6, 35);
+				box$1(x + s * u, 13, z + 6.35, .22, 26, .5, 0xf4f6f6, 35);
+				box$1(x - 6.35, 13, z + s * u, .5, 26, .22, 0xf4f6f6, 35);
+				box$1(x + 6.35, 13, z + s * u, .5, 26, .22, 0xf4f6f6, 35);
 			}
-			box(x, 25.5, z, 19.4, .5, 19.4, 0xf0f3f4, 35);
-			box(x, 25.2, z, 19, .12, 19, teal, 56);
-			box(x, 29, z, 16.6, 6.4, 16.6, 3104636, 8);
-			box(x, 26.3, z + 9.5, 19.2, 1, .05, 4285039, 2);
-			box(x, 26.85, z + 9.5, 19.3, .07, .1, 0xd9dee0, 3);
+			box$1(x, 25.5, z, 19.4, .5, 19.4, 0xf0f3f4, 35);
+			box$1(x, 25.2, z, 19, .12, 19, teal, 56);
+			box$1(x, 29, z, 16.6, 6.4, 16.6, 3104636, 8);
+			box$1(x, 26.3, z + 9.5, 19.2, 1, .05, 4285039, 2);
+			box$1(x, 26.85, z + 9.5, 19.3, .07, .1, 0xd9dee0, 3);
 			for (const s of [-1, 1]) {
-				box(x + s * 9.5, 26.3, z, .05, 1, 19, 4285039, 2);
-				box(x + s * 9.5, 26.85, z, .1, .07, 19, 0xd9dee0, 3);
+				box$1(x + s * 9.5, 26.3, z, .05, 1, 19, 4285039, 2);
+				box$1(x + s * 9.5, 26.85, z, .1, .07, 19, 0xd9dee0, 3);
 			}
-			box(x, 32.7, z, 20, .6, 20, 0xf0f3f4, 35);
-			box(x, 33.5, z, 9, 1.2, 9, 0xb9c1c5, 35);
+			box$1(x, 32.7, z, 20, .6, 20, 0xf0f3f4, 35);
+			box$1(x, 33.5, z, 9, 1.2, 9, 0xb9c1c5, 35);
 			rod([
 				x,
 				33,
@@ -35661,7 +35879,7 @@ if (walls36) walls36.dress = false;
 				47,
 				z
 			], .3, 0xd6dcdf, 35, 6, .06);
-			box(x, 47, z, .5, .5, .5, 16724e3, 5);
+			box$1(x, 47, z, .5, .5, .5, 16724e3, 5);
 			lathe36(x + 5, 33, z + 4, [
 				[
 					0,
@@ -35695,12 +35913,12 @@ if (walls36) walls36.dress = false;
 				]
 			], 12);
 			const bx = x - 17.5, bz = -24.6;
-			box(bx, 8.6, bz - .3, .7, 17.2, .7, 2765884, 35);
-			box(bx, 13.2, bz, 5.4, 11.6, .5, 856599, 35);
-			box(bx, 19.2, bz, 5.8, .3, .8, teal, 56);
+			box$1(bx, 8.6, bz - .3, .7, 17.2, .7, 2765884, 35);
+			box$1(bx, 13.2, bz, 5.4, 11.6, .5, 856599, 35);
+			box$1(bx, 19.2, bz, 5.8, .3, .8, teal, 56);
 			for (let i = 0; i < 10; i++) {
 				const y = 17.9 - i * 1.06;
-				box(bx - 2.05, y, bz + .27, .5, .8, .05, teams36[(i * 7 + 2) % 11], 56);
+				box$1(bx - 2.05, y, bz + .27, .5, .8, .05, teams36[(i * 7 + 2) % 11], 56);
 				word(String(i + 1), bx - 1, y, bz + .31, .13, 0xffffff);
 				word([
 					"VLT",
@@ -35716,7 +35934,7 @@ if (walls36) walls36.dress = false;
 				][i], bx + .95, y, bz + .31, .13, 0xffe9b8);
 			}
 		}
-		box(0, .02, -55, L + 44, .2, 27, 3948870, 36);
+		box$1(0, .02, -55, L + 44, .2, 27, 3948870, 36);
 		for (let i = 0; i < 16; i++) {
 			const x = -L / 2 + 12 + i * 15.8, c = teams36[i % 11];
 			if (i % 3 === 2) {
@@ -35757,10 +35975,10 @@ if (walls36) walls36.dress = false;
 				], .06, 0xc9d0d3, 3, 5);
 				continue;
 			}
-			box(x, 2.55, -54, 2.55, 3.1, 13.2, c, 71);
-			box(x, .85, -54, 2.3, .4, 12.6, 2237994, 35);
-			box(x, 1.9, -62.2, 2.5, 2.9, 2.4, c, 71);
-			box(x, 2.6, -63.42, 2.2, 1.1, .06, 1318954, 2);
+			box$1(x, 2.55, -54, 2.55, 3.1, 13.2, c, 71);
+			box$1(x, .85, -54, 2.3, .4, 12.6, 2237994, 35);
+			box$1(x, 1.9, -62.2, 2.5, 2.9, 2.4, c, 71);
+			box$1(x, 2.6, -63.42, 2.2, 1.1, .06, 1318954, 2);
 			for (const u of [
 				-63,
 				-57.6,
@@ -35775,21 +35993,21 @@ if (walls36) walls36.dress = false;
 				.62,
 				u
 			], .5, 1381911, 35, 12);
-			for (const s of [-1, 1]) box(x + s * 1.29, 2.4, -54, .03, .5, 12.8, 0xf4f4f0, 35);
+			for (const s of [-1, 1]) box$1(x + s * 1.29, 2.4, -54, .03, .5, 12.8, 0xf4f4f0, 35);
 		}
 	};
 	beside(0, 0, () => {
 		const o = w + 7.4;
 		for (const s of [-1, 1]) {
-			box(s * o, 4.6, 0, 1.1, 9.2, 1.1, 1713968, 35);
-			box(s * o, 4.6, .62, .24, 8.6, .1, teal, 56);
-			box(s * o, 4.6, -.62, .24, 8.6, .1, teal, 56);
+			box$1(s * o, 4.6, 0, 1.1, 9.2, 1.1, 1713968, 35);
+			box$1(s * o, 4.6, .62, .24, 8.6, .1, teal, 56);
+			box$1(s * o, 4.6, -.62, .24, 8.6, .1, teal, 56);
 		}
-		box(0, 8.4, 0, o * 2 + 1, 2.1, 1.2, 1252645, 35);
-		box(0, 9.55, 0, o * 2 + 1.4, .16, 1.5, teal, 56);
+		box$1(0, 8.4, 0, o * 2 + 1, 2.1, 1.2, 1252645, 35);
+		box$1(0, 9.55, 0, o * 2 + 1.4, .16, 1.5, teal, 56);
 		word("PACIFIC GRAND PRIX", 0, 8.4, .68, .24, 0xffffff);
 		word("PACIFIC GRAND PRIX", 0, 8.4, -.68, .24, 0xffffff, true);
-		for (let i = 0; i < 5; i++) box((i - 2) * 1.7, 6.9, .3, 1.2, 1, .5, 790806, 35);
+		for (let i = 0; i < 5; i++) box$1((i - 2) * 1.7, 6.9, .3, 1.2, 1, .5, 790806, 35);
 	});
 	lampAt(...at(0, -6, 9), 3);
 	lampAt(...at(0, 6, 9), 3);
@@ -35799,26 +36017,26 @@ if (walls36) walls36.dress = false;
 		put(X, 0, Z, 0, () => {
 			if (!compact) pits36(L, word);
 			else {
-				box(0, .04, -20, L + 40, .08, 12, 3422527, 41);
-				box(0, .5, -14.6, L, 1, .5, 0xdfe3e4, 35);
-				box(0, 3, -34, L, 6, 15, 0xdfe4e6, 35);
+				box$1(0, .04, -20, L + 40, .08, 12, 3422527, 41);
+				box$1(0, .5, -14.6, L, 1, .5, 0xdfe3e4, 35);
+				box$1(0, 3, -34, L, 6, 15, 0xdfe4e6, 35);
 				for (let i = 0; i < 22; i++) {
 					const x = -L / 2 + 6 + i * 11.8;
-					box(x, 2.3, -26.4, 8.8, 4.4, .3, 1120028, 35);
-					box(x, 2, -26.9, 8.2, 3.8, .2, 0xf6ead0, i % 3 ? 56 : 5);
-					box(x, 2.4, -26.1, .5, 4.7, .6, 0xb9c2c7, 35);
+					box$1(x, 2.3, -26.4, 8.8, 4.4, .3, 1120028, 35);
+					box$1(x, 2, -26.9, 8.2, 3.8, .2, 0xf6ead0, i % 3 ? 56 : 5);
+					box$1(x, 2.4, -26.1, .5, 4.7, .6, 0xb9c2c7, 35);
 					word(String(i + 1), x, 5.25, -26.2, .13, 1582126);
-					for (let k = 0; k < 3; k++) box(x - 2.6 + k * 2.6, .7, -25.2, 1.4, 1.4, .7, [
+					for (let k = 0; k < 3; k++) box$1(x - 2.6 + k * 2.6, .7, -25.2, 1.4, 1.4, .7, [
 						0xc8262b,
 						1855395,
 						2106923
 					][(i + k) % 3], 35);
 				}
-				box(0, 9.4, -35, L - 6, 6.6, 17, 4157324, 8);
-				box(0, 6.2, -31, L + 4, .5, 22, 0xf2f5f5, 35);
-				box(0, 12.95, -34, L + 2, .5, 22, 0xf2f5f5, 35);
-				box(0, 6.2, -19.9, L + 4, .18, .2, teal, 56);
-				box(0, 12.95, -22.9, L + 2, .18, .2, teal, 56);
+				box$1(0, 9.4, -35, L - 6, 6.6, 17, 4157324, 8);
+				box$1(0, 6.2, -31, L + 4, .5, 22, 0xf2f5f5, 35);
+				box$1(0, 12.95, -34, L + 2, .5, 22, 0xf2f5f5, 35);
+				box$1(0, 6.2, -19.9, L + 4, .18, .2, teal, 56);
+				box$1(0, 12.95, -22.9, L + 2, .18, .2, teal, 56);
 				for (let i = 0; i < 14; i++) rod([
 					-L / 2 + 8 + i * 18.8,
 					6.4,
@@ -35829,11 +36047,11 @@ if (walls36) walls36.dress = false;
 					-23.4
 				], .16, 0xc9d2d6, 3, 6);
 				word("AURA WORLD RACING", 0, 15.3, -24.6, .42, 0xffffff);
-				box(0, 15.2, -25, 50, 3.4, .5, 1055266, 35);
-				box(L / 2 + 16, 13, -34, 13, 26, 13, 0xe8ecee, 35);
-				box(L / 2 + 16, 29, -34, 18, 6.5, 18, 3104636, 8);
-				box(L / 2 + 16, 32.6, -34, 20, .7, 20, 0xf0f3f4, 35);
-				box(L / 2 + 16, 25.4, -34, 19, .4, 19, teal, 56);
+				box$1(0, 15.2, -25, 50, 3.4, .5, 1055266, 35);
+				box$1(L / 2 + 16, 13, -34, 13, 26, 13, 0xe8ecee, 35);
+				box$1(L / 2 + 16, 29, -34, 18, 6.5, 18, 3104636, 8);
+				box$1(L / 2 + 16, 32.6, -34, 20, .7, 20, 0xf0f3f4, 35);
+				box$1(L / 2 + 16, 25.4, -34, 19, .4, 19, teal, 56);
 				rod([
 					L / 2 + 16,
 					33,
@@ -35843,7 +36061,7 @@ if (walls36) walls36.dress = false;
 					47,
 					-34
 				], .3, 0xd6dcdf, 35, 6, .06);
-				box(L / 2 + 16, 47, -34, .5, .5, .5, 16724e3, 5);
+				box$1(L / 2 + 16, 47, -34, .5, .5, .5, 16724e3, 5);
 			}
 		});
 		for (let i = 0; i < 12; i++) lampAt(X - L / 2 + 10 + i * 21.8, 5.8, Z - 25.5, 1.5, 0xfff0d8);
@@ -35873,13 +36091,13 @@ if (walls36) walls36.dress = false;
 			const D = u > 0 ? 1 : -1, full = !compact, aisle = (z) => full && abs((z + len / 2 + 7.3) % 14.6 - 7.3) < .62;
 			for (let r = 0; r < rows; r++) {
 				const x = D * (r * 1.25), y = 1.1 + r * .62;
-				box(x, y / 2, 0, 1.25, y, len, full ? 0x9aa0a3 : r % 2 ? 9148318 : 8029837, 35);
+				box$1(x, y / 2, 0, 1.25, y, len, full ? 0x9aa0a3 : r % 2 ? 9148318 : 8029837, 35);
 				if (full) for (let z = -len / 2; z < len / 2 - 1; z += 14.6) {
 					const e = min(len / 2, z + 14.6), a = z + (z > -len / 2 + 1 ? .66 : .1), b = e - .66, m = Math.round((z + len / 2) / 14.6);
-					box(x + D * .34, y + .27, (a + b) / 2, .07, .46, b - a, (m + (r >> 2)) % 3 === 0 ? 0xe9edee : (m + (r >> 2)) % 3 === 1 ? 1284e3 : 1849948, 35);
+					box$1(x + D * .34, y + .27, (a + b) / 2, .07, .46, b - a, (m + (r >> 2)) % 3 === 0 ? 0xe9edee : (m + (r >> 2)) % 3 === 1 ? 1284e3 : 1849948, 35);
 					if (z > -len / 2 + 1) {
-						box(x - D * .32, y - .16, z, .62, .3, 1.2, 0xb4b9bb, 35);
-						box(x - D * .61, y + .005, z, .07, .02, 1.2, 0xf0c420, 35);
+						box$1(x - D * .32, y - .16, z, .62, .3, 1.2, 0xb4b9bb, 35);
+						box$1(x - D * .61, y + .005, z, .07, .02, 1.2, 0xf0c420, 35);
 					}
 				}
 				for (let k = 0; k < len / .86 - 1; k++) {
@@ -35890,8 +36108,8 @@ if (walls36) walls36.dress = false;
 						if (!aisle(z)) fan36(x - D * .02, h + (v * 613 % 1 < .12 ? .26 : 0), z, c, v);
 						continue;
 					}
-					box(x, h + .36, z, .34, .62, .42, c, 35);
-					box(x, h + .8, z, .2, .25, .21, [
+					box$1(x, h + .36, z, .34, .62, .42, c, 35);
+					box$1(x, h + .8, z, .2, .25, .21, [
 						0xe0b18c,
 						0xa8754f,
 						7160624,
@@ -35900,7 +36118,7 @@ if (walls36) walls36.dress = false;
 				}
 			}
 			const bx = D * (rows * 1.25 + .4), top = 1.1 + rows * .62;
-			box(bx, (top + 6) / 2, 0, .5, top + 6, len + 1, 2372413, 35);
+			box$1(bx, (top + 6) / 2, 0, .5, top + 6, len + 1, 2372413, 35);
 			const a = [
 				bx + D * 1,
 				top + 6.2,
@@ -35936,7 +36154,7 @@ if (walls36) walls36.dress = false;
 				a[1] - .15,
 				len / 2 + 1
 			], 0xc9d1d5, 35);
-			box(D * -2.6, top + 7.5, 0, .3, .5, len + 2, teal, 56);
+			box$1(D * -2.6, top + 7.5, 0, .3, .5, len + 2, teal, 56);
 			if (!full) {
 				for (let z = -len / 2 + 3; z < len / 2; z += 12) rod([
 					bx,
@@ -35947,7 +36165,7 @@ if (walls36) walls36.dress = false;
 					top + 7.2,
 					z
 				], .17, 0xdfe5e7, 3, 6);
-				for (const s of [-1, 1]) box(bx / 2, top + 3, s * (len / 2 + .8), abs(bx), .2, .2, 0xdfe5e7, 35);
+				for (const s of [-1, 1]) box$1(bx / 2, top + 3, s * (len / 2 + .8), abs(bx), .2, .2, 0xdfe5e7, 35);
 				return;
 			}
 			const R = (t, o) => [
@@ -35970,13 +36188,13 @@ if (walls36) walls36.dress = false;
 					rod(P(q / 6, dp(q / 6)), P((q + .5) / 6, .2), .05, 0xe4e9ea, 3, 4);
 					rod(P((q + .5) / 6, .2), P((q + 1) / 6, dp((q + 1) / 6)), .05, 0xe4e9ea, 3, 4);
 				}
-				box(bx + D * .45, (top + 6) / 2, z, .5, top + 6, .5, 0xc9d0d3, 35);
-				box(bx - D * .32, top + 2.6, z, .24, 7, .4, 0xc9d0d3, 35);
+				box$1(bx + D * .45, (top + 6) / 2, z, .5, top + 6, .5, 0xc9d0d3, 35);
+				box$1(bx - D * .32, top + 2.6, z, .24, 7, .4, 0xc9d0d3, 35);
 				if (j < n) {
 					const m = (Z(j) + Z(j + 1)) / 2;
 					for (const t of [.35, .75]) {
 						const p = R(t, .42);
-						box(p[0], p[1], m, .28, .1, 4.4, 0xfff4dd, 5);
+						box$1(p[0], p[1], m, .28, .1, 4.4, 0xfff4dd, 5);
 					}
 				}
 				if (j % 2 === 0) {
@@ -35989,7 +36207,7 @@ if (walls36) walls36.dress = false;
 						top + 11.2,
 						z
 					], .05, 0xe3e7e9, 3, 5);
-					box(b[0] + D * .5, top + 10.6, z + .9, .03, 1.1, 1.8, teams36[(j + rows) % 11], 77);
+					box$1(b[0] + D * .5, top + 10.6, z + .9, .03, 1.1, 1.8, teams36[(j + rows) % 11], 77);
 				}
 			}
 			for (const t of [
@@ -35999,7 +36217,7 @@ if (walls36) walls36.dress = false;
 				.8
 			]) {
 				const p = R(t, .16);
-				box(p[0], p[1], 0, .12, .16, len + 1, 0xdfe5e7, 35);
+				box$1(p[0], p[1], 0, .12, .16, len + 1, 0xdfe5e7, 35);
 			}
 			const names = [
 				"AURA WORLD",
@@ -36009,7 +36227,7 @@ if (walls36) walls36.dress = false;
 			], m = Math.max(2, Math.floor(len / 28));
 			for (let j = 0; j < m; j++) {
 				const z = -len / 2 + len * (j + .5) / m;
-				box(bx - D * .52, top + 4.1, z, .1, 2.2, len / m - 5, [
+				box$1(bx - D * .52, top + 4.1, z, .1, 2.2, len / m - 5, [
 					1200286,
 					0xc8202b,
 					888708
@@ -36018,7 +36236,7 @@ if (walls36) walls36.dress = false;
 			}
 			for (let j = 0; j < m * 2; j++) {
 				const z = -len / 2 + len * (j + .5) / m / 2;
-				box(-D * .7, .62, z, .1, 1, len / m / 2 - .2, [
+				box$1(-D * .7, .62, z, .1, 1, len / m / 2 - .2, [
 					1382428,
 					888708,
 					0xf2f2ee
@@ -36047,8 +36265,8 @@ if (walls36) walls36.dress = false;
 				const z = s * (len / 2 + .12);
 				for (let r = 0; r < rows; r += 2) {
 					const x = D * (r * 1.25 + .6), y = 1.1 + r * .62;
-					box(x, y + 1, z, 2.4, 1.5, .05, 3889766, 2);
-					box(x, y + 1.78, z, 2.5, .07, .1, 0xd9dee0, 3);
+					box$1(x, y + 1, z, 2.4, 1.5, .05, 3889766, 2);
+					box$1(x, y + 1.78, z, 2.5, .07, .1, 0xd9dee0, 3);
 				}
 			}
 		}, turn);
@@ -36100,8 +36318,8 @@ if (walls36) walls36.dress = false;
 				15.6,
 				0
 			], .09, 5858668, 35, 5);
-			box(d * 3.2, 15.5, 0, .7, .22, 2.6, 1778730, 35);
-			box(d * 3.2, 15.36, 0, .56, .1, 2.4, 0xfff3dd, 5);
+			box$1(d * 3.2, 15.5, 0, .7, .22, 2.6, 1778730, 35);
+			box$1(d * 3.2, 15.36, 0, .56, .1, 2.4, 0xfff3dd, 5);
 		});
 		const p = ground(i, u - s * 3.4);
 		lampAt(p[0], min(p[1] + 11.4, 11.9), p[2], 2.6);
@@ -36130,7 +36348,7 @@ if (walls36) walls36.dress = false;
 			const u = s * (w + F1.out[q][W(i)] - .12);
 			b++;
 			beside(i, u, () => {
-				box(0, .62, 0, .08, .86, 14, [
+				box$1(0, .62, 0, .08, .86, 14, [
 					1331358,
 					0xc8231f,
 					823171,
@@ -36163,8 +36381,8 @@ if (walls36) walls36.dress = false;
 			const j = i - Math.round(m / F1.d), q = s < 0 ? 0 : 1;
 			if (inTun(j)) continue;
 			beside(j, s * (w + min(3.4, F1.out[q][W(j)] - 1)), () => {
-				box(0, 1.1, 0, .1, .9, .1, 5858668, 35);
-				box(0, 1.9, 0, 1.5, 1, .12, 0xf4f4f0, 35);
+				box$1(0, 1.1, 0, .1, .9, .1, 5858668, 35);
+				box$1(0, 1.9, 0, 1.5, 1, .12, 0xf4f4f0, 35);
 				word(String(m), 0, 1.9, .09, .15, 1316892);
 			});
 		}
@@ -36370,7 +36588,7 @@ if (walls36) walls36.tokyo = true;
 		if (g) return g;
 		pen.clearRect(0, 0, 22, 22);
 		pen.fillStyle = "#fff";
-		pen.font = "bold 20px \"Yu Gothic\",\"Meiryo\",\"MS Gothic\",\"Noto Sans CJK JP\",\"Hiragino Sans\",sans-serif";
+		pen.font = "bold 20px \"Segoe UI\",\"Helvetica Neue\",Arial,sans-serif";
 		pen.textAlign = "center";
 		pen.textBaseline = "middle";
 		pen.fillText(ch, 11, 11.6);
@@ -36393,47 +36611,15 @@ if (walls36) walls36.tokyo = true;
 		glyphs.set(ch, g);
 		return g;
 	};
-	const japanese = (() => {
-		const k = (c) => JSON.stringify(rowsOf(c));
-		return k("東") !== k("京") && rowsOf("東").length > 4;
-	})(), latin = {
-		居酒屋: "BAR",
-		ラーメン: "RAMEN",
-		カラオケ: "KARAOKE",
-		寿司: "SUSHI",
-		焼肉: "GRILL",
-		喫茶店: "CAFE",
-		本屋: "BOOKS",
-		電気街: "ELECTRO",
-		ゲーム: "GAME",
-		ホテル: "HOTEL",
-		銀座: "GINZA",
-		新宿: "SHINJUKU",
-		渋谷: "SHIBUYA",
-		東京: "TOKYO",
-		天ぷら: "TEMPURA",
-		うどん: "UDON",
-		酒: "SAKE",
-		時計: "WATCH",
-		写真: "PHOTO",
-		薬: "PHARMACY",
-		温泉: "SPA",
-		祭: "FEST",
-		電気: "ELECTRO",
-		漫画: "MANGA",
-		雷門: "GATE",
-		歌舞伎町: "KABUKICHO"
-	};
+	const wide36 = (t) => t.length * .68;
 	function text(t, o, r, n, size, col, down = false) {
-		if (!japanese) t = latin[t] || "TOKYO";
-		if (down && !lite) t = t.replace(/ー/g, "｜");
 		const l = [...t], s = size / 17, k = 5;
 		if (!lite) {
-			const N = l.length, H = 1.06 * size, P = (u, v) => [
+			const N = down ? l.length : wide36(t), H = down ? 1.06 * size : size * .86, P = (u, v) => [
 				o[0] + r[0] * u + n[0] * .06,
 				o[1] + v - H / 2,
 				o[2] + r[1] * u + n[1] * .06
-			], q = wordSlot(t, N * size / H, 0, 1);
+			], q = wordSlot(t, N * size / H, 0, down ? 1 : 0);
 			if (down) l.forEach((_, i) => {
 				const v = ((N - 1) / 2 - i) * size * 1.04;
 				wordPane(P(-size / 2, v), P(size / 2, v), H, q, col, i / N, (i + 1) / N);
@@ -36442,7 +36628,7 @@ if (walls36) walls36.tokyo = true;
 			return;
 		}
 		l.forEach((ch, i) => {
-			const u0 = down ? 0 : (i - (l.length - 1) / 2) * size, v0 = down ? ((l.length - 1) / 2 - i) * size * 1.04 : 0;
+			const u0 = down ? 0 : (i - (l.length - 1) / 2) * size * .68, v0 = down ? ((l.length - 1) / 2 - i) * size * 1.04 : 0;
 			for (const [a, b, c, e] of rowsOf(ch)) {
 				const P = (x, y) => {
 					const u = u0 + (x - 9) * s, v = v0 + (9 - y) * s;
@@ -36457,24 +36643,24 @@ if (walls36) walls36.tokyo = true;
 		});
 	}
 	const words = [
-		"居酒屋",
-		"ラーメン",
-		"カラオケ",
-		"寿司",
-		"焼肉",
-		"喫茶店",
-		"本屋",
-		"電気街",
-		"ゲーム",
-		"ホテル",
-		"天ぷら",
-		"うどん",
-		"酒",
-		"時計",
-		"写真",
-		"薬",
-		"温泉",
-		"漫画"
+		"BAR",
+		"RAMEN",
+		"KARAOKE",
+		"SUSHI",
+		"GRILL",
+		"CAFE",
+		"BOOKS",
+		"ELECTRO",
+		"GAME",
+		"HOTEL",
+		"TEMPURA",
+		"NOODLES",
+		"TEA",
+		"WATCH",
+		"PHOTO",
+		"PHARMACY",
+		"SPA",
+		"MANGA"
 	];
 	const dirs = {
 		n: [0, -1],
@@ -36490,10 +36676,10 @@ if (walls36) walls36.tokyo = true;
 			z + rz * u + nz * o
 		], slab36 = (u, o, y, a, b, hh, col, k = 35) => {
 			const p = at(u, o, y);
-			box(p[0], y, p[2], nx ? b : a, hh, nx ? a : b, col, k);
+			box$1(p[0], y, p[2], nx ? b : a, hh, nx ? a : b, col, k);
 		};
-		box(cx, h / 2, cz, W, h, Z, c, 8);
-		box(cx, h + .35, cz, W + .12, .7, Z + .12, 9408912, 35);
+		box$1(cx, h / 2, cz, W, h, Z, c, 8);
+		box$1(cx, h + .35, cz, W + .12, .7, Z + .12, 9408912, 35);
 		slab36(0, .12, 1.55, w - .5, .35, 3.1, 5065541, 59);
 		const sign = pick(neon36), look = busy > .35 ? D() : 2, ink = look < .5 ? sign : look < .74 ? pick([
 			0xd01f2a,
@@ -36508,9 +36694,12 @@ if (walls36) walls36.tokyo = true;
 		]) : look < .74 ? 0xd8d4c8 : look <= 1 ? mute(sign) : 0xe9e6df, look < .5 ? 35 : look <= 1 ? 56 : 35);
 		if (look < .5) for (const s of [-1, 1]) slab36(0, .92, 3.75 + s * .53, w - .4, .06, .06, sign, 5);
 		if (!lite || D() < .4) {
-			const wd = pick(words), k = [...japanese ? wd : latin[wd] || "BAR"].length, wide = w > 11 && look <= 1;
-			text(wd, at(wide ? -w * .2 : 0, .95, 3.75), r, n, .86, ink);
-			if (wide) text(pick(words), at(w * .26, .95, 3.75), r, n, .5, ink);
+			const wd = pick(words), wide = w > 11 && look <= 1;
+			text(wd, at(wide ? -w * .2 : 0, .95, 3.75), r, n, min(.86, (wide ? w * .46 : w - 1) / wide36(wd)), ink);
+			if (wide) {
+				const more = pick(words);
+				text(more, at(w * .26, .95, 3.75), r, n, min(.5, w * .34 / wide36(more)), ink);
+			}
 		}
 		if (D() < .45) slab36(0, 1, 3, w - 1, 1.7, .12, pick([
 			0xb3261f,
@@ -36531,7 +36720,7 @@ if (walls36) walls36.tokyo = true;
 			slab36(u, 1.05, y, .34, 1.5, L, dark ? 1382429 : col, dark ? 35 : 56);
 			slab36(u, 1.05, y + L / 2 + .06, .4, 1.6, .12, dark ? col : 0xf6f6f6, 5);
 			slab36(u, 1.05, y - L / 2 - .06, .4, 1.6, .12, dark ? col : 0xf6f6f6, 5);
-			const letters = [...japanese ? wd : latin[wd] || "BAR"].length, size = min(1.25, (L - .6) / letters / 1.04);
+			const letters = wd.length, size = min(1.25, (L - .6) / letters / 1.04);
 			for (const s of [-1, 1]) {
 				const p = at(u + s * .18, 1.05, y);
 				text(wd, p, [nx * s, nz * s], [rx * s, rz * s], size, dark ? col : col === 0xffffff || col === 0xffd21f ? 0xc81e2c : 0xffffff, true);
@@ -36542,7 +36731,7 @@ if (walls36) walls36.tokyo = true;
 			const L = min(h - 9, 8 + D() * 12), y = 6 + L / 2, col = pick(neon36);
 			slab36(w * .2, .16, y, 1.7, .3, L, 1053464);
 			for (const s of [-1, 1]) slab36(w * .2 + s * .86, .2, y, .1, .36, L, col, 5);
-			const wd = pick(words), k = [...japanese ? wd : latin[wd] || "BAR"].length;
+			const wd = pick(words), k = wd.length;
 			text(wd, at(w * .2, .36, y), r, n, min(1.5, (L - .8) / k / 1.04), 0xffffff, true);
 		}
 		const f = D();
@@ -36556,13 +36745,14 @@ if (walls36) walls36.tokyo = true;
 				h + 3.2,
 				cz
 			], 1.15, 0xd7dad8, 35, 9);
-			box(cx, h + .8, cz, 2.6, .3, 2.6, 5988710, 35);
-		} else if (f < .65) box(cx + 1, h + 1.7, cz, min(4, W * .5), 2.6, min(4, Z * .5), c, 35);
+			box$1(cx, h + .8, cz, 2.6, .3, 2.6, 5988710, 35);
+		} else if (f < .65) box$1(cx + 1, h + 1.7, cz, min(4, W * .5), 2.6, min(4, Z * .5), c, 35);
 		if (busy > .6 && D() < .35 && h > 14) {
 			const L = w * .86, H = min(5.5, L * .55), col = pick(neon36);
 			slab36(0, -.5, h + 1.4 + H / 2, L, .4, H, 1185307);
 			slab36(0, -.28, h + 1.4 + H / 2, L - .5, .1, H - .5, col, 56);
-			text(pick(words), at(0, -.2, h + 1.4 + H / 2), r, n, min(H * .6, (L - 1) / 4), 0xffffff);
+			const wd = pick(words);
+			text(wd, at(0, -.2, h + 1.4 + H / 2), r, n, min(H * .7, (L - 1) / wide36(wd)), 0xffffff);
 			for (const s of [-1, 1]) rod(at(s * L * .4, -1.4, h), at(s * L * .4, -.7, h + 1.2 + H), .09, 8160907, 35, 4);
 		}
 		return h;
@@ -36585,11 +36775,11 @@ if (walls36) walls36.tokyo = true;
 			2057161,
 			1806167
 		]), a = nx ? .8 : 1.05, b = nx ? 1.05 : .8;
-		box(x, .95, z, a, 1.9, b, c, 35);
-		box(x + nx * .41, 1.25, z + nz * .41, nx ? .04 : .86, .9, nx ? .86 : .04, 0xf6fbff, 5);
+		box$1(x, .95, z, a, 1.9, b, c, 35);
+		box$1(x + nx * .41, 1.25, z + nz * .41, nx ? .04 : .86, .9, nx ? .86 : .04, 0xf6fbff, 5);
 		if (!lite) for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) {
 			const u = (i - 2) * .16, y = .98 + r * .27;
-			box(x + (nx ? nx * .44 : u), y, z + (nx ? u : nz * .44), nx ? .03 : .09, .17, nx ? .09 : .03, pick([
+			box$1(x + (nx ? nx * .44 : u), y, z + (nx ? u : nz * .44), nx ? .03 : .09, .17, nx ? .09 : .03, pick([
 				0xd3202c,
 				2057161,
 				1806167,
@@ -36609,8 +36799,8 @@ if (walls36) walls36.tokyo = true;
 			h,
 			z
 		], .16, 9211789, 35, 7, .11);
-		box(x, h - 1.1, z, 1.9, .1, .1, 7238776, 35);
-		box(x, h - 2, z, 1.5, .1, .1, 7238776, 35);
+		box$1(x, h - 1.1, z, 1.9, .1, .1, 7238776, 35);
+		box$1(x, h - 2, z, 1.5, .1, .1, 7238776, 35);
 		if (D() < .4) rod([
 			x + .35,
 			h - 3.6,
@@ -36654,8 +36844,8 @@ if (walls36) walls36.tokyo = true;
 			y + .34,
 			z
 		], .25, c, 56, 8);
-		box(x, y + .4, z, .24, .1, .24, 1511693, 35);
-		box(x, y - .4, z, .24, .1, .24, 1511693, 35);
+		box$1(x, y + .4, z, .24, .1, .24, 1511693, 35);
+		box$1(x, y - .4, z, .24, .1, .24, 1511693, 35);
 	};
 	const onRoad36 = (x, z, m) => {
 		const r = z > -112 && nearest(x, z);
@@ -36686,7 +36876,7 @@ if (walls36) walls36.tokyo = true;
 			8.3,
 			z + s[1] * 2.2
 		], .06, 3884107, 35, 5);
-		box(x + s[0] * 2.2, 8.25, z + s[1] * 2.2, s[0] ? 1 : .36, .13, s[0] ? .36 : 1, c, 56);
+		box$1(x + s[0] * 2.2, 8.25, z + s[1] * 2.2, s[0] ? 1 : .36, .13, s[0] ? .36 : 1, c, 56);
 		lampAt(x + s[0] * 2.4, 8.1, z + s[1] * 2.4, 1.7, c);
 	};
 	{
@@ -36773,7 +36963,7 @@ if (walls36) walls36.tokyo = true;
 					rod(at(i, e + s * .12, -.6), at(i, e + s * .12, .9), .07, 0xb9bfc2, 35, 5);
 					if (i % 4 === 0) {
 						const p = at(i, e - s * .03, .66);
-						box(p[0], p[1], p[2], .12, .12, .12, 0xff7a1c, 5);
+						box$1(p[0], p[1], p[2], .12, .12, .12, 0xff7a1c, 5);
 					}
 				}
 				if (i % 13 === 0) {
@@ -36798,7 +36988,7 @@ if (walls36) walls36.tokyo = true;
 				if (abs(R.k[i]) > .016 && i % 4 === 0) {
 					const s = R.k[i] > 0 ? -1 : 1, p = at(i, s * (tkRail + .5)), a = R.a[i];
 					const m = data.length;
-					box(0, 1.2, 0, 1.5, .9, .08, 1711394, 35);
+					box$1(0, 1.2, 0, 1.5, .9, .08, 1711394, 35);
 					for (const o of [-.32, .22]) {
 						const t = -s;
 						rod([
@@ -36863,10 +37053,10 @@ if (walls36) walls36.tokyo = true;
 					0
 				], .5, 1513498, 35, 10);
 			}
-			box(0, 7.45, 0, 20.4, .6, .8, red, 35);
-			box(0, 8, 0, 21.6, .5, 1.05, 1776671, 35);
-			box(0, 5.9, 0, 17, .5, .5, red, 35);
-			box(0, 6.7, 0, 1.1, 1.5, .3, 1776671, 35);
+			box$1(0, 7.45, 0, 20.4, .6, .8, red, 35);
+			box$1(0, 8, 0, 21.6, .5, 1.05, 1776671, 35);
+			box$1(0, 5.9, 0, 17, .5, .5, red, 35);
+			box$1(0, 6.7, 0, 1.1, 1.5, .3, 1776671, 35);
 			const c = cos(a), n = sin(a);
 			for (let q = m; q < data.length; q += 10) {
 				const u = data[q], v = data[q + 2];
@@ -36898,35 +37088,35 @@ if (walls36) walls36.tokyo = true;
 		for (let x = -700; x < 700; x += 20) {
 			const a = X(x);
 			if (TOUGE.find(a + 10, -111).d < 14) continue;
-			box(a + 10, .75, -111, 20, 1.5, .6, 7828588, 35);
-			box(a + 10, 1.55, -111, 20.2, .14, .8, 5659228, 35);
+			box$1(a + 10, .75, -111, 20, 1.5, .6, 7828588, 35);
+			box$1(a + 10, 1.55, -111, 20.2, .14, .8, 5659228, 35);
 			if (D() < .7) sakura(a + D() * 20, -116, 1);
 		}
 		done(TX - 350, -111);
 	}
 	{
 		const a = 10905, b = TX - 855, wh = 0xf1f4f5, y1 = 62;
-		box((a + b) / 2, -.75, 0, b - a + 30, 1.3, 24, 0x9aa3a8, 35);
+		box$1((a + b) / 2, -.75, 0, b - a + 30, 1.3, 24, 0x9aa3a8, 35);
 		for (const s of [-1, 1]) {
-			box((a + b) / 2, .42, s * 10.9, b - a + 20, .84, .4, 0xd5dadc, 35);
-			box((a + b) / 2, .95, s * 10.9, b - a + 20, .09, .16, 0xffffff, 56);
-			box((a + b) / 2, -1.6, s * 12.1, b - a + 20, 1.6, .5, 0xe8ecee, 35);
+			box$1((a + b) / 2, .42, s * 10.9, b - a + 20, .84, .4, 0xd5dadc, 35);
+			box$1((a + b) / 2, .95, s * 10.9, b - a + 20, .09, .16, 0xffffff, 56);
+			box$1((a + b) / 2, -1.6, s * 12.1, b - a + 20, 1.6, .5, 0xe8ecee, 35);
 		}
 		const t0 = a + (b - a) * .27, t1 = a + (b - a) * .73;
 		for (const t of [t0, t1]) {
 			for (const s of [-1, 1]) {
-				box(t, y1 / 2 - 4, s * 13.4, 5, y1 + 8, 3.4, wh, 35);
-				box(t, y1 + .6, s * 13.4, 5.6, 1.2, 4, 0xdfe4e6, 35);
-				box(t + 2.6, y1 / 2, s * 13.4, .2, y1 - 4, .5, 0x9fe4ff, 56);
-				box(t - 2.6, y1 / 2, s * 13.4, .2, y1 - 4, .5, 0xffb7dc, 56);
-				box(t, -6, s * 13.4, 14, 8, 9, 0xb9c0c3, 35);
+				box$1(t, y1 / 2 - 4, s * 13.4, 5, y1 + 8, 3.4, wh, 35);
+				box$1(t, y1 + .6, s * 13.4, 5.6, 1.2, 4, 0xdfe4e6, 35);
+				box$1(t + 2.6, y1 / 2, s * 13.4, .2, y1 - 4, .5, 0x9fe4ff, 56);
+				box$1(t - 2.6, y1 / 2, s * 13.4, .2, y1 - 4, .5, 0xffb7dc, 56);
+				box$1(t, -6, s * 13.4, 14, 8, 9, 0xb9c0c3, 35);
 			}
 			for (const y of [
 				16,
 				38,
 				58
-			]) box(t, y, 0, 3.6, 3.2, 24, wh, 35);
-			box(t, y1 + 3, 0, .7, .7, .7, 0xff2c16, 5);
+			]) box$1(t, y, 0, 3.6, 3.2, 24, wh, 35);
+			box$1(t, y1 + 3, 0, .7, .7, .7, 0xff2c16, 5);
 		}
 		const col = [
 			0xff4d7a,
@@ -36946,7 +37136,7 @@ if (walls36) walls36.tokyo = true;
 					s * 12.6
 				];
 				if (p) rod(p, c, .34, wh, 35, 6);
-				box(x, y + .5, s * 12.6, .5, .5, .5, col[(i >> 1) % 6], 5);
+				box$1(x, y + .5, s * 12.6, .5, .5, .5, col[(i >> 1) % 6], 5);
 				if (i % 1 === 0 && y > 1.4) rod([
 					x,
 					.5,
@@ -37015,8 +37205,8 @@ if (walls36) walls36.tokyo = true;
 		const iw = w - deep - 1, id = d - deep - 1;
 		if (iw > 5 && id > 5) {
 			const h = shinjuku ? 90 + D() * 125 : shibuya ? 70 + D() * 60 : edge ? 14 : 22 + D() * 34, c = shinjuku || shibuya ? pick(glassTones) : pick(flatTones);
-			box(cx, h / 2, cz, iw * 1.7, h, id * 1.7, c, 8);
-			box(cx, h + .6, cz, iw * 1.74, 1.2, id * 1.74, 0xaab0b3, 35);
+			box$1(cx, h / 2, cz, iw * 1.7, h, id * 1.7, c, 8);
+			box$1(cx, h + .6, cz, iw * 1.74, 1.2, id * 1.74, 0xaab0b3, 35);
 			rayBoxes.push([
 				cx,
 				cz,
@@ -37027,9 +37217,9 @@ if (walls36) walls36.tokyo = true;
 				0
 			]);
 			if (h > 80) {
-				box(cx, h * .5, cz + id * .86, iw * .5, h * .96, .5, 0xc9d3d9, 35);
-				box(cx, h + 5, cz, iw * .9, 9, id * .9, c, 8);
-				for (const s of [-1, 1]) for (const t of [-1, 1]) box(cx + s * iw * .84, h + 1.8, cz + t * id * .84, .8, .8, .8, 0xff2a16, 5);
+				box$1(cx, h * .5, cz + id * .86, iw * .5, h * .96, .5, 0xc9d3d9, 35);
+				box$1(cx, h + 5, cz, iw * .9, 9, id * .9, c, 8);
+				for (const s of [-1, 1]) for (const t of [-1, 1]) box$1(cx + s * iw * .84, h + 1.8, cz + t * id * .84, .8, .8, .8, 0xff2a16, 5);
 				if (D() < .6) rod([
 					cx,
 					h + 9,
@@ -37167,11 +37357,11 @@ if (walls36) walls36.tokyo = true;
 					}
 				}
 			}
-			box(x, 148, z, 17, 9, 17, white, 35);
-			box(x, 147.5, z, 17.4, 3.4, 17.4, 0xffe9b8, 56);
-			box(x, 151, z, 17.6, 1, 17.6, red, 35);
-			box(x, 226, z, 7, 4, 7, white, 35);
-			box(x, 226, z, 7.3, 1.6, 7.3, 0xffe9b8, 56);
+			box$1(x, 148, z, 17, 9, 17, white, 35);
+			box$1(x, 147.5, z, 17.4, 3.4, 17.4, 0xffe9b8, 56);
+			box$1(x, 151, z, 17.6, 1, 17.6, red, 35);
+			box$1(x, 226, z, 7, 4, 7, white, 35);
+			box$1(x, 226, z, 7.3, 1.6, 7.3, 0xffe9b8, 56);
 			rod([
 				x,
 				250,
@@ -37194,9 +37384,9 @@ if (walls36) walls36.tokyo = true;
 				y + 9,
 				z
 			], 1 - (y - 250) * .009, red, 35, 8);
-			box(x, 333, z, 1, 1, 1, 0xff2410, 5);
-			box(x, 5, z, 34, 10, 34, 0xd9d6ce, 59);
-			box(x, 10.4, z, 36, .8, 36, 0xb9b4aa, 35);
+			box$1(x, 333, z, 1, 1, 1, 0xff2410, 5);
+			box$1(x, 5, z, 34, 10, 34, 0xd9d6ce, 59);
+			box$1(x, 10.4, z, 36, .8, 36, 0xb9b4aa, 35);
 			blocks.push([
 				x,
 				z,
@@ -37217,7 +37407,7 @@ if (walls36) walls36.tokyo = true;
 				const a = i * T / 26;
 				sakura(x + (w - 3) * cos(a) * (abs(cos(a)) > .7 ? 1 : 1.12), z + (d - 3) * sin(a), 1);
 			}
-			text("東京", [
+			text("TOKYO", [
 				x,
 				14,
 				z + 18.4
@@ -37307,9 +37497,9 @@ if (walls36) walls36.tokyo = true;
 				634,
 				z
 			], 1.7, 0xe3ebf0, 35, 8, .4);
-			box(x, 634, z, 1.4, 1.4, 1.4, 0xff2410, 5);
-			box(x, 6, z, w * 1.7, 12, d * 1.5, 0xd5dade, 59);
-			box(x, 12.6, z, w * 1.74, 1.2, d * 1.54, 0xeef1f2, 35);
+			box$1(x, 634, z, 1.4, 1.4, 1.4, 0xff2410, 5);
+			box$1(x, 6, z, w * 1.7, 12, d * 1.5, 0xd5dade, 59);
+			box$1(x, 12.6, z, w * 1.74, 1.2, d * 1.54, 0xeef1f2, 35);
 			blocks.push([
 				x,
 				z,
@@ -37331,7 +37521,7 @@ if (walls36) walls36.tokyo = true;
 			}
 		} else if (kind === "temple") {
 			const red = 0xc23a22, roof = 3883848, cream = 0xefe3cb, gold = 0xd9a53a, hall = (cx, cz, a, b, h) => {
-				box(cx, .6, cz, a * 2 + 4, 1.2, b * 2 + 4, 0xa9a298, 35);
+				box$1(cx, .6, cz, a * 2 + 4, 1.2, b * 2 + 4, 0xa9a298, 35);
 				for (let i = -3; i <= 3; i++) for (const s of [-1, 1]) rod([
 					cx + i * a / 3,
 					1.2,
@@ -37341,8 +37531,8 @@ if (walls36) walls36.tokyo = true;
 					h,
 					cz + s * b
 				], .32, red, 35, 8);
-				box(cx, h / 2 + .6, cz, a * 1.8, h - 1.2, b * 1.7, cream, 35);
-				box(cx, h / 2 + .4, cz, a * 1.82, .4, b * 1.74, red, 35);
+				box$1(cx, h / 2 + .6, cz, a * 1.8, h - 1.2, b * 1.7, cream, 35);
+				box$1(cx, h / 2 + .4, cz, a * 1.82, .4, b * 1.74, red, 35);
 				curl(cx, cz, a + 3.4, b + 3.4, h, h * .75, roof);
 			};
 			const curl = (cx, cz, a, b, y, h, c) => {
@@ -37367,8 +37557,8 @@ if (walls36) walls36.tokyo = true;
 						[[-1, 1], [-1, -1]]
 					]) quad$1(A(...p, a0, b0, y0), A(...r, a0, b0, y0), A(...r, a1, b1, y1), A(...p, a1, b1, y1), c, 35);
 				}
-				box(cx, y - .1, cz, a * 1.88, .35, b * 1.88, red, 35);
-				box(cx, y + h + .25, cz, a * .3, .8, 1, gold, 3);
+				box$1(cx, y - .1, cz, a * 1.88, .35, b * 1.88, red, 35);
+				box$1(cx, y + h + .25, cz, a * .3, .8, 1, gold, 3);
 			};
 			hall(x, z + 12, 19, 12, 8.5);
 			const gx = x, gz = z - d + 5;
@@ -37391,9 +37581,9 @@ if (walls36) walls36.tokyo = true;
 					7,
 					gz
 				], .5, red, 35, 10);
-				box(gx + s * 8.5, 3.2, gz, 3.4, 6.2, 2.6, 8135447, 35);
+				box$1(gx + s * 8.5, 3.2, gz, 3.4, 6.2, 2.6, 8135447, 35);
 			}
-			box(gx, 8, gz, 24, .8, 4.4, red, 35);
+			box$1(gx, 8, gz, 24, .8, 4.4, red, 35);
 			curl(gx, gz, 14.5, 5.4, 8.6, 5, roof);
 			rod([
 				gx,
@@ -37422,23 +37612,23 @@ if (walls36) walls36.tokyo = true;
 				7.4,
 				gz
 			], 1.35, 1511693, 35, 18);
-			text("雷門", [
+			text("GATE", [
 				gx,
 				4.95,
 				gz - 1.95
-			], [-1, 0], [0, -1], 1.7, 1182728, true);
-			text("雷門", [
+			], [-1, 0], [0, -1], .95, 1182728, true);
+			text("GATE", [
 				gx,
 				4.95,
 				gz + 1.95
-			], [1, 0], [0, 1], 1.7, 1182728, true);
+			], [1, 0], [0, 1], .95, 1182728, true);
 			lampAt(gx, 5, gz - 3, 2.6, 0xff6a3c);
 			lampAt(gx, 5, gz + 3, 2.6, 0xff6a3c);
 			const px36 = x + w - 13, pz36 = z - 8;
 			for (let i = 0; i < 5; i++) {
 				const s = 7 - i * .75, y = 1 + i * 6.4;
-				box(px36, y + 2.4, pz36, s * 1.3, 4.8, s * 1.3, red, 35);
-				box(px36, y + 2.6, pz36, s * 1.34, 1.6, s * 1, cream, 35);
+				box$1(px36, y + 2.4, pz36, s * 1.3, 4.8, s * 1.3, red, 35);
+				box$1(px36, y + 2.6, pz36, s * 1.34, 1.6, s * 1, cream, 35);
 				curl(px36, pz36, s + 2.3, s + 2.3, y + 4.7, 2.3, roof);
 				for (const a of [-1, 1]) for (const b of [-1, 1]) lantern(px36 + a * (s + 1.6), y + 4.3, pz36 + b * (s + 1.6), 0xffb35c);
 			}
@@ -37454,18 +37644,18 @@ if (walls36) walls36.tokyo = true;
 			for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
 				const sx = x + s * 8, sz = z - d + 17 + i * 6.4;
 				if (sz > z - 4) continue;
-				box(sx + s * .7, 1.5, sz, 3, 3, 5.4, 7031348, 35);
-				box(sx - s * 1.4, .5, sz, 1.2, 1, 5.2, 9067576, 35);
-				for (let g = -6; g <= 6; g++) box(sx - s * 1.45, 1.12 + .05 * (g & 1), sz + g * .38, .8, .24, .3, pick([
+				box$1(sx + s * .7, 1.5, sz, 3, 3, 5.4, 7031348, 35);
+				box$1(sx - s * 1.4, .5, sz, 1.2, 1, 5.2, 9067576, 35);
+				for (let g = -6; g <= 6; g++) box$1(sx - s * 1.45, 1.12 + .05 * (g & 1), sz + g * .38, .8, .24, .3, pick([
 					0xd42a22,
 					0xf0d9a0,
 					2381992,
 					0xe89ab0,
 					3967562
 				]), 35);
-				box(sx - s * .82, 1.9, sz, .06, 1.7, 5.1, 0xffdca0, 56);
-				for (let g = 0; g < 6; g++) box(sx - s * .4, 3.12, sz - 2.35 + g * .94, 5.2, .16, .95, g % 2 ? 0xf2ead8 : 0xc3281c, 35);
-				box(sx - s * 2.3, 2.6, sz, .3, .8, 5.6, pick([
+				box$1(sx - s * .82, 1.9, sz, .06, 1.7, 5.1, 0xffdca0, 56);
+				for (let g = 0; g < 6; g++) box$1(sx - s * .4, 3.12, sz - 2.35 + g * .94, 5.2, .16, .95, g % 2 ? 0xf2ead8 : 0xc3281c, 35);
+				box$1(sx - s * 2.3, 2.6, sz, .3, .8, 5.6, pick([
 					0xd42a22,
 					0xf0d9a0,
 					2381992
@@ -37504,7 +37694,7 @@ if (walls36) walls36.tokyo = true;
 			for (let i = 0; i < 8; i++) lampAt(x + (i % 2 ? 1 : -1) * 5, 3, z - d + 12 + i * 4, 1.5, 0xffa860);
 		} else {
 			const n = 30, p = (i) => [x + (w * .52 + 5 * sin(i * 1.26)) * cos(i * T / n), z + (d * .46 + 4 * cos(i * .84)) * sin(i * T / n)];
-			box(x, -.02, z, w * 2, .06, d * 2, 5077564, 40);
+			box$1(x, -.02, z, w * 2, .06, d * 2, 5077564, 40);
 			for (let i = 0; i < n; i++) {
 				const a = p(i), b = p((i + 1) % n);
 				tri([
@@ -37540,9 +37730,9 @@ if (walls36) walls36.tokyo = true;
 				6.4,
 				z - d * .46
 			], .34, red, 35, 10, .3);
-			box(x, 6.6, z - d * .46, 9.4, .5, .7, red, 35);
-			box(x, 7.1, z - d * .46, 10.4, .45, .95, 1776671, 35);
-			box(x, 5.3, z - d * .46, 7.4, .4, .4, red, 35);
+			box$1(x, 6.6, z - d * .46, 9.4, .5, .7, red, 35);
+			box$1(x, 7.1, z - d * .46, 10.4, .45, .95, 1776671, 35);
+			box$1(x, 5.3, z - d * .46, 7.4, .4, .4, red, 35);
 			blocks.push([
 				x,
 				z,
@@ -37637,20 +37827,20 @@ if (walls36) walls36.tokyo = true;
 					quad$1(P(a * w - w / N / 2, b * h - h / M / 2, .16), P(a * w + w / N / 2, b * h - h / M / 2, .16), P(a * w + w / N / 2, b * h + h / M / 2, .16), P(a * w - w / N / 2, b * h + h / M / 2, .16), c, 5);
 				}
 				text([
-					"渋谷",
-					"東京",
-					"カラオケ",
-					"ラーメン"
+					"SHIBUYA",
+					"TOKYO",
+					"KARAOKE",
+					"RAMEN"
 				][(k + id) % 4], [
 					P(0, 0, .24)[0],
 					y,
 					P(0, 0, .24)[2]
-				], r, n, min(h * .5, w * .8 / (japanese ? [
-					2,
-					2,
-					4,
-					4
-				][(k + id) % 4] : 7)), 0xffffff);
+				], r, n, min(h * .5, w * .8 / wide36([
+					"SHIBUYA",
+					"TOKYO",
+					"KARAOKE",
+					"RAMEN"
+				][(k + id) % 4])), 0xffffff);
 			}));
 		};
 		const e = W + 5;
@@ -37670,14 +37860,14 @@ if (walls36) walls36.tokyo = true;
 	{
 		const x = X(-300), z = 130 + 7;
 		for (const s of [-1, 1]) {
-			box(x + s * 12, 4.2, z, .9, 8.4, .9, 0xc3261c, 35);
-			box(x + s * 12, 4.2, z + .5, .2, 8, .1, 0xffd23a, 5);
-			box(x + s * 12, 4.2, z - .5, .2, 8, .1, 0xffd23a, 5);
+			box$1(x + s * 12, 4.2, z, .9, 8.4, .9, 0xc3261c, 35);
+			box$1(x + s * 12, 4.2, z + .5, .2, 8, .1, 0xffd23a, 5);
+			box$1(x + s * 12, 4.2, z - .5, .2, 8, .1, 0xffd23a, 5);
 		}
-		box(x, 8.8, z, 26, 2.6, .9, 0xc3261c, 35);
+		box$1(x, 8.8, z, 26, 2.6, .9, 0xc3261c, 35);
 		for (const n of [-1, 1]) {
-			for (const y of [7.6, 10]) box(x, y, z + n * .5, 25.6, .16, .1, 0xffe15a, 5);
-			text("歌舞伎町", [
+			for (const y of [7.6, 10]) box$1(x, y, z + n * .5, 25.6, .16, .1, 0xffe15a, 5);
+			text("KABUKICHO", [
 				x,
 				8.8,
 				z + n * .5
@@ -37690,10 +37880,10 @@ if (walls36) walls36.tokyo = true;
 	{
 		const x = X(150), y = 11.4;
 		for (let z = -40; z <= 760; z += 40) {
-			box(x, y, z + 20, 13.4, 1, 40.1, 0xa7acad, 35);
+			box$1(x, y, z + 20, 13.4, 1, 40.1, 0xa7acad, 35);
 			for (const s of [-1, 1]) {
-				box(x + s * 6.6, y + 1, z + 20, .3, 1.5, 40.1, 0xc9cecf, 35);
-				box(x + s * 6.75, y + 1.1, z + 20, .1, .24, 40.1, 4190368, 56);
+				box$1(x + s * 6.6, y + 1, z + 20, .3, 1.5, 40.1, 0xc9cecf, 35);
+				box$1(x + s * 6.75, y + 1.1, z + 20, .1, .24, 40.1, 4190368, 56);
 				if (abs(z - 0) > 8 && ![
 					130,
 					260,
@@ -37701,7 +37891,7 @@ if (walls36) walls36.tokyo = true;
 					520,
 					650
 				].some((q) => abs(z - q) < 14)) {
-					box(x + s * 9.2, y / 2 - .2, z, 1.3, y - .6, 1.6, 0x9ea3a4, 35);
+					box$1(x + s * 9.2, y / 2 - .2, z, 1.3, y - .6, 1.6, 0x9ea3a4, 35);
 					blocks.push([
 						x + s * 9.2,
 						z,
@@ -37710,17 +37900,17 @@ if (walls36) walls36.tokyo = true;
 					]);
 				}
 			}
-			box(x, y - .9, z, 19.9, 1, 1.8, 0x9ea3a4, 35);
+			box$1(x, y - .9, z, 19.9, 1, 1.8, 0x9ea3a4, 35);
 		}
 		underDeck36("z", x, -40, 800, y - .5, 13.4, { lamp: 20 });
-		box(x, y + .53, 360, 12.6, .06, 840, 2895925, 16);
-		for (let z = -50; z < 770; z += 9) box(x, y + .57, z, .16, .03, 4, 0xf2f2ee, 35);
+		box$1(x, y + .53, 360, 12.6, .06, 840, 2895925, 16);
+		for (let z = -50; z < 770; z += 9) box$1(x, y + .57, z, .16, .03, 4, 0xf2f2ee, 35);
 		for (const z of [
 			60,
 			330,
 			600
 		]) {
-			box(x, y + 6.4, z, 13.2, 2.2, .3, 0xf7a45, 35);
+			box$1(x, y + 6.4, z, 13.2, 2.2, .3, 0xf7a45, 35);
 			for (const s of [-1, 1]) rod([
 				x + s * 6.6,
 				y,
@@ -37730,7 +37920,7 @@ if (walls36) walls36.tokyo = true;
 				y + 7.4,
 				z
 			], .16, 0x9aa3a7, 35, 6);
-			for (const n of [-1, 1]) text(z === 60 ? "新宿" : z === 330 ? "渋谷" : "銀座", [
+			for (const n of [-1, 1]) text(z === 60 ? "SHINJUKU" : z === 330 ? "SHIBUYA" : "GINZA", [
 				x,
 				y + 6.4,
 				z + n * .18
@@ -37740,17 +37930,17 @@ if (walls36) walls36.tokyo = true;
 		const zt = 520;
 		for (let u = -740; u < 740; u += 37) {
 			const a = X(u + 18.5);
-			box(a, 6.5, zt, 37.1, .8, 8.4, 0x9ba19f, 35);
+			box$1(a, 6.5, zt, 37.1, .8, 8.4, 0x9ba19f, 35);
 			for (const s of [-1, 1]) {
-				box(a, 7.3, zt + s * 4.1, 37.1, .9, .2, 0xb9bfbc, 35);
-				box(a, 7.05, zt + s * 1.9, 37.1, .16, .1, 5985616, 3);
-				box(a, 7.05, zt + s * .9, 37.1, .16, .1, 5985616, 3);
+				box$1(a, 7.3, zt + s * 4.1, 37.1, .9, .2, 0xb9bfbc, 35);
+				box$1(a, 7.05, zt + s * 1.9, 37.1, .16, .1, 5985616, 3);
+				box$1(a, 7.05, zt + s * .9, 37.1, .16, .1, 5985616, 3);
 				if (![
 					-740,
 					...tkX,
 					740
 				].some((q) => abs(u - q) < 17)) {
-					box(X(u), 3.1, zt + s * 9.25, 1.1, 6.2, 1.1, 0x9ba19f, 35);
+					box$1(X(u), 3.1, zt + s * 9.25, 1.1, 6.2, 1.1, 0x9ba19f, 35);
 					blocks.push([
 						X(u),
 						zt + s * 9.25,
@@ -37759,7 +37949,7 @@ if (walls36) walls36.tokyo = true;
 					]);
 				}
 			}
-			box(X(u), 6, zt, 1.3, .8, 19.6, 0x9ba19f, 35);
+			box$1(X(u), 6, zt, 1.3, .8, 19.6, 0x9ba19f, 35);
 			rod([
 				X(u),
 				7,
@@ -37792,14 +37982,14 @@ if (walls36) walls36.tokyo = true;
 		done(X(0), zt);
 		for (let i = 0; i < 6; i++) {
 			const u = (i - 2.5) * 19.6;
-			box(u, 2.2, 0, 19, 2.9, 2.7, 0xdfe3e3, 71);
-			box(u, 2.75, 0, 17.6, 1, 2.76, 0xfff1cf, i % 2 ? 56 : 56);
-			for (let k = -3; k <= 3; k++) box(u + k * 2.6, 2.75, 0, .5, 1.1, 2.8, 0xdfe3e3, 35);
-			box(u, 1.5, 0, 19, .42, 2.78, 6468933, 35);
-			box(u, 3.75, 0, 18.4, .3, 2.3, 0xaeb4b4, 35);
-			box(u, .65, 0, 16, .7, 2.1, 2369579, 35);
+			box$1(u, 2.2, 0, 19, 2.9, 2.7, 0xdfe3e3, 71);
+			box$1(u, 2.75, 0, 17.6, 1, 2.76, 0xfff1cf, i % 2 ? 56 : 56);
+			for (let k = -3; k <= 3; k++) box$1(u + k * 2.6, 2.75, 0, .5, 1.1, 2.8, 0xdfe3e3, 35);
+			box$1(u, 1.5, 0, 19, .42, 2.78, 6468933, 35);
+			box$1(u, 3.75, 0, 18.4, .3, 2.3, 0xaeb4b4, 35);
+			box$1(u, .65, 0, 16, .7, 2.1, 2369579, 35);
 		}
-		for (const s of [-1, 1]) box(s * 59, 2.7, 0, .12, 1.1, 2.2, 1316892, 35);
+		for (const s of [-1, 1]) box$1(s * 59, 2.7, 0, .12, 1.1, 2.2, 1316892, 35);
 		const train = mesh();
 		tkTrains.push([
 			train,
@@ -38086,7 +38276,7 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 					3.4,
 					0
 				], .07, 6055532, 35, 6);
-				box(0, 2.7, 0, 1.5, 1.5, .1, 0xffc62a, 35);
+				box$1(0, 2.7, 0, 1.5, 1.5, .1, 0xffc62a, 35);
 				rod([
 					-.45,
 					2.35,
@@ -38178,13 +38368,13 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 			const D = u > 0 ? 1 : -1;
 			for (let r = 0; r < rows; r++) {
 				const x = D * r * 1.25, y = 1.1 + r * .62;
-				box(x, y / 2, 0, 1.25, y, len, r % 2 ? 9148318 : 8029837, 35);
+				box$1(x, y / 2, 0, 1.25, y, len, r % 2 ? 9148318 : 8029837, 35);
 				for (let k = 0; k < len / .86 - 1; k++) {
 					const v = rand();
 					if (v < .22) continue;
 					const z = -len / 2 + .7 + k * .86;
-					box(x, y + .38, z, .34, .62, .42, cloth[Math.floor(v * 97) % 7], 35);
-					box(x, y + .82, z, .2, .25, .21, [
+					box$1(x, y + .38, z, .34, .62, .42, cloth[Math.floor(v * 97) % 7], 35);
+					box$1(x, y + .82, z, .2, .25, .21, [
 						0xe0b18c,
 						0xa8754f,
 						7160624,
@@ -38193,7 +38383,7 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 				}
 			}
 			const bx = D * (rows * 1.25 + .4), top = 1.1 + rows * .62;
-			box(bx, (top + 5) / 2, 0, .5, top + 5, len + 1, 2372413, 35);
+			box$1(bx, (top + 5) / 2, 0, .5, top + 5, len + 1, 2372413, 35);
 			const a = [
 				bx + D,
 				top + 5.2,
@@ -38284,8 +38474,8 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 					13,
 					0
 				], .15, 5858668, 35, 7, .1);
-				box(-s * 1.2, 13, 0, .5, .7, 2.6, 1778730, 35);
-				box(-s * 1.5, 12.9, 0, .1, .55, 2.4, 0xfff3dd, 5);
+				box$1(-s * 1.2, 13, 0, .5, .7, 2.6, 1778730, 35);
+				box$1(-s * 1.5, 12.9, 0, .1, .55, 2.4, 0xfff3dd, 5);
 			});
 			lampAt(x - s * 3, elev(x, z) + 11, z, 3);
 			const q = [
@@ -38350,8 +38540,8 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 		]) {
 			for (let y = 0; y < n; y++) put(x, 6 + y * 2.6, z, a + y % 2 * .12, () => {
 				const c = cloth[(y * 3 + Math.round(abs(x))) % 7];
-				box(0, 1.3, 0, 2.44, 2.55, 12.2, c, 35);
-				for (let q = -5; q <= 5; q++) for (const s of [-1, 1]) box(s * 1.24, 1.3, q * 1.08, .05, 2.2, .3, 2106922, 35);
+				box$1(0, 1.3, 0, 2.44, 2.55, 12.2, c, 35);
+				for (let q = -5; q <= 5; q++) for (const s of [-1, 1]) box$1(s * 1.24, 1.3, q * 1.08, .05, 2.2, .3, 2106922, 35);
 			});
 			rlSolids.push([
 				x,
@@ -38370,12 +38560,12 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 				17,
 				q * 2.2
 			], .24, 0xd6dcdf, 3, 6);
-			box(0, 18.6, 0, 7, 3.4, 7, 2372413, 35);
-			box(0, 18.8, 0, 7.1, 1.7, 7.1, 6263728, 2);
-			box(0, 20.6, 0, 8.4, .5, 8.4, 0xd8262c, 35);
+			box$1(0, 18.6, 0, 7, 3.4, 7, 2372413, 35);
+			box$1(0, 18.8, 0, 7.1, 1.7, 7.1, 6263728, 2);
+			box$1(0, 20.6, 0, 8.4, .5, 8.4, 0xd8262c, 35);
 			word("STUNT ARENA", 0, 22.6, .2, .3, 0xffffff);
 			word("STUNT ARENA", 0, 22.6, -.2, .3, 0xffffff, true);
-			box(0, 22.6, 0, 21, 3.6, .3, 1120802, 35);
+			box$1(0, 22.6, 0, 21, 3.6, .3, 1120802, 35);
 		});
 		close();
 	}
@@ -38438,14 +38628,14 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 					.3 + k * .27,
 					-3 + q % 3
 				], .33, 1777184, 35, 10);
-				box(-2.8, .5, 2.6, 1.6, 1, .8, 0xc8262b, 35);
-				box(-2.8, .5, 1.3, 1.2, 1, .8, 2106923, 35);
+				box$1(-2.8, .5, 2.6, 1.6, 1, .8, 0xc8262b, 35);
+				box$1(-2.8, .5, 1.3, 1.2, 1, .8, 2106923, 35);
 			});
 			beside(RALLY, i0 + 2 + q * 5, 30, () => {
 				const c = cloth[(q + 3) % 7];
-				box(0, 2.1, 1.4, 2.5, 2.9, 8.6, c, 35);
-				box(0, 1.6, -4.6, 2.4, 2.5, 2.2, 0xf2f2ee, 35);
-				box(0, 2.1, -5.72, 2.1, 1, .06, 2437434, 2);
+				box$1(0, 2.1, 1.4, 2.5, 2.9, 8.6, c, 35);
+				box$1(0, 1.6, -4.6, 2.4, 2.5, 2.2, 0xf2f2ee, 35);
+				box$1(0, 2.1, -5.72, 2.1, 1, .06, 2437434, 2);
 				for (const s of [-1, 1]) for (const z of [
 					-4.6,
 					2.6,
@@ -38509,10 +38699,10 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 		beside(RALLY, -26, 0, () => {
 			const o = RALLY.w + 3.4;
 			for (const s of [-1, 1]) {
-				box(s * o, 3.6, 0, 1.3, 7.2, 1.3, 0xd8262c, 35);
-				box(s * o, .6, 0, 1.9, 1.2, 1.9, 2372413, 35);
+				box$1(s * o, 3.6, 0, 1.3, 7.2, 1.3, 0xd8262c, 35);
+				box$1(s * o, .6, 0, 1.9, 1.2, 1.9, 2372413, 35);
 			}
-			box(0, 7.9, 0, o * 2 + 1.4, 2.2, 1.1, 0xd8262c, 35);
+			box$1(0, 7.9, 0, o * 2 + 1.4, 2.2, 1.1, 0xd8262c, 35);
 			word("RALLY ISLAND", 0, 7.9, .58, .24, 0xffffff);
 			word("RALLY ISLAND", 0, 7.9, -.58, .24, 0xffffff, true);
 		});
@@ -38578,8 +38768,8 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 				}
 			}
 			if (i % 6 === 0) for (const s of [-1, 1]) beside(RALLY, i, s * (RALLY.w + 1.1), () => {
-				box(0, .42, 0, .1, .84, .1, 0xf2f2ee, 35);
-				box(0, .7, 0, .11, .14, .11, s > 0 ? 0xd8262c : 0xffffff, 5);
+				box$1(0, .42, 0, .1, .84, .1, 0xf2f2ee, 35);
+				box$1(0, .7, 0, .11, .14, .11, s > 0 ? 0xd8262c : 0xffffff, 5);
 			});
 			if (i % 120 === 119) close();
 		}
@@ -38711,7 +38901,7 @@ function drawRally(y, depth, reflect, probe) {
 			3,
 			5.6
 		]) for (const v of [-3.2, 3.2]) rod(V(u, 0, v), V(u, u === 0 ? 2.6 : abs(u) < 4 ? 2.15 : .95, v), .05, 7031342, 35, 5);
-		box(...V(0, .12, -.4), 7, .1, 4.4, [
+		box$1(...V(0, .12, -.4), 7, .1, 4.4, [
 			9383718,
 			2708090,
 			0x9a6a22
@@ -38720,13 +38910,13 @@ function drawRally(y, depth, reflect, probe) {
 			-2.4,
 			0,
 			2.4
-		]) box(...V(u, .32, 1.4), 1.7, .34, .7, [
+		]) box$1(...V(u, .32, 1.4), 1.7, .34, .7, [
 			0xb33a2c,
 			0xd49a34,
 			2977138
 		][(q + u * 2 + 9 | 0) % 3], 0);
 		const l = V(-3.4, 1.9, -3.1);
-		box(...l, .24, .36, .24, 0xffc777, 5);
+		box$1(...l, .24, .36, .24, 0xffc777, 5);
 		lightPoints.push([
 			...l,
 			3.2,
@@ -38793,7 +38983,7 @@ function drawRally(y, depth, reflect, probe) {
 await progress("Growing the jungle…", 71);
 {
 	const wood = 7031342, dark2 = 4599838, thatch = 0xb0935a, J = JZ - 898, lamp = (x, y, z) => {
-		box(x, y, z, .3, .42, .3, 0xffc777, 5);
+		box$1(x, y, z, .3, .42, .3, 0xffc777, 5);
 		lightPoints.push([
 			x,
 			y,
@@ -38805,8 +38995,8 @@ await progress("Growing the jungle…", 71);
 	for (const s of [-1, 1]) {
 		const x = JX + s * 11.1;
 		for (let z = 1470; z < J + 80; z += 8) {
-			box(x, .55, z + 4, .36, .9, 8, wood, 35);
-			box(x, 1.35, z + 4, .2, .16, 8, 9071172, 35);
+			box$1(x, .55, z + 4, .36, .9, 8, wood, 35);
+			box$1(x, 1.35, z + 4, .2, .16, 8, 9071172, 35);
 			rod([
 				x,
 				-3.4,
@@ -38827,7 +39017,7 @@ await progress("Growing the jungle…", 71);
 				6.6,
 				z
 			], .16, dark2, 35, 6, .11);
-			box(x - s * .8, 6.5, z, 1.9, .14, .16, dark2, 35);
+			box$1(x - s * .8, 6.5, z, 1.9, .14, .16, dark2, 35);
 			lamp(x - s * 1.6, 6.1, z);
 		}
 		for (let z = 1500; z < J + 80; z += 12) indexSolid36.push([
@@ -38837,11 +39027,11 @@ await progress("Growing the jungle…", 71);
 			8
 		]);
 	}
-	box(JX, -.42, 1470 + (J - 1390) / 2, 22, .7, J - 1390, 5591114, 35);
+	box$1(JX, -.42, 1470 + (J - 1390) / 2, 22, .7, J - 1390, 5591114, 35);
 	{
 		const z = J + 92;
 		for (const s of [-1, 1]) {
-			for (let i = 0; i < 4; i++) box(JX + s * 15, 2 + i * 3.6, z, 4.6 - i * .35, 3.5, 4.6 - i * .35, i % 2 ? 8156004 : 9142897, 35);
+			for (let i = 0; i < 4; i++) box$1(JX + s * 15, 2 + i * 3.6, z, 4.6 - i * .35, 3.5, 4.6 - i * .35, i % 2 ? 8156004 : 9142897, 35);
 			rod([
 				JX + s * 15,
 				14.4,
@@ -38851,8 +39041,8 @@ await progress("Growing the jungle…", 71);
 				17,
 				z
 			], 1.5, wood, 35, 8, .2);
-			box(JX + s * 15, 7.4, z + 2.2, 1, 1.1, .3, 0xffb14a, 56);
-			box(JX + s * 15, 7.4, z - 2.2, 1, 1.1, .3, 0xffb14a, 56);
+			box$1(JX + s * 15, 7.4, z + 2.2, 1, 1.1, .3, 0xffb14a, 56);
+			box$1(JX + s * 15, 7.4, z - 2.2, 1, 1.1, .3, 0xffb14a, 56);
 			indexSolid36.push([
 				JX + s * 15,
 				z,
@@ -38887,7 +39077,7 @@ await progress("Growing the jungle…", 71);
 			14.3,
 			z
 		], .16, dark2, 35, 5);
-		box(JX, 13.1, z, 15, 1.7, .4, dark2, 35);
+		box$1(JX, 13.1, z, 15, 1.7, .4, dark2, 35);
 		const m = data.length;
 		stripeText("JUNGLE ISLAND", 0, 13.1, 0, .34, 0xffd58a, -1);
 		for (let i = m; i < data.length; i += 10) {
@@ -38925,7 +39115,7 @@ await progress("Growing the jungle…", 71);
 				z
 			], thatch, 0);
 		}
-		box(x, 1.05, z, 3.4, 1.1, 1.2, dark2, 35);
+		box$1(x, 1.05, z, 3.4, 1.1, 1.2, dark2, 35);
 		lamp(x, 2.8, z);
 		indexSolid36.push([
 			x,
@@ -39000,7 +39190,7 @@ await progress("Growing the jungle…", 71);
 		]);
 	}
 }
-const boxAny = box;
+const boxAny = box$1;
 
 // src/world/dubai.js
 const dubaiMoving = [];
@@ -41339,7 +41529,7 @@ for (let i = trees.length - 1; i >= 0; i--) {
 for (let i = 0; i < 48; i++) {
 	let a = i * T / 48, x = -510 + 137 * cos(a), z = 124 * sin(a);
 	if (abs(x + 510) < 16 || abs(z) < 16) continue;
-	box(x, .61, z, 4.2, 1.25, 4.2, i % 2 ? 0xd83628 : 0xe3e1d1);
+	box$1(x, .61, z, 4.2, 1.25, 4.2, i % 2 ? 0xd83628 : 0xe3e1d1);
 	if (i % 6 == 2) {
 		rod([
 			x,
@@ -41350,8 +41540,8 @@ for (let i = 0; i < 48; i++) {
 			14,
 			z
 		], .23, dark);
-		box(x, 14, z, 4.2, 1.7, .54, dark);
-		box(x, 14, z, 3.9, 1.38, .62, 0xffe6ad, 5);
+		box$1(x, 14, z, 4.2, 1.7, .54, dark);
+		box$1(x, 14, z, 3.9, 1.38, .62, 0xffe6ad, 5);
 	}
 }
 const buildings = mesh();
@@ -41376,12 +41566,12 @@ function coastline() {
 		].some((z) => abs(abs(j) - z) < 24)) continue;
 		let x = s * 1893;
 		if (j % 40 === 0) for (let k of [-1, 1]) boulevardLamp(k, 1880 * s + k * 13.7, j, lightPoints);
-		box(x, .34, j, .135, .74, .143, 6707273);
-		box(x, .521, j + .04, .099, .225, 4.04, 7436675, 35);
-		for (let y of [.455, .573]) box(x - s * .058, y, j + .04, .036, .049, 4.04, 0xb4bbc3, 35);
-		box(x - s * .063, .515, j, .043, .028, .037, 3424072, 35);
-		box(x - s * .031, .63, j, .097, .045, 4.04, 0xc8c5b7, 35);
-		if (j % 12 == 0) box(x - s * .08, .54, j, .045, .092, .172, 0xffc75a, 5);
+		box$1(x, .34, j, .135, .74, .143, 6707273);
+		box$1(x, .521, j + .04, .099, .225, 4.04, 7436675, 35);
+		for (let y of [.455, .573]) box$1(x - s * .058, y, j + .04, .036, .049, 4.04, 0xb4bbc3, 35);
+		box$1(x - s * .063, .515, j, .043, .028, .037, 3424072, 35);
+		box$1(x - s * .031, .63, j, .097, .045, 4.04, 0xc8c5b7, 35);
+		if (j % 12 == 0) box$1(x - s * .08, .54, j, .045, .092, .172, 0xffc75a, 5);
 	}
 }
 function fir(x, z, h) {
@@ -41509,9 +41699,9 @@ coastline();
 const guard = mesh();
 for (let s of [-1, 1]) {
 	for (let j = 0; j < 32; j += 4) {
-		box(s * 10.71, .295, j, .155, .59, .159, 6906972, 35);
-		box(s * 10.71, .47, j, .21, .152, 4.02, 0xabadab, 35);
-		box(s * 10.577, .494, j, .07, .056, .187, 0xffb645, 5);
+		box$1(s * 10.71, .295, j, .155, .59, .159, 6906972, 35);
+		box$1(s * 10.71, .47, j, .21, .152, 4.02, 0xabadab, 35);
+		box$1(s * 10.577, .494, j, .07, .056, .187, 0xffb645, 5);
 	}
 }
 const gallery = mesh();
@@ -42501,7 +42691,7 @@ function coach(bus, low) {
 			if (glyph[c] && !low) {
 				for (let r = 0; r < 5; r++) for (let q = 0; q < 3; q++) if (+glyph[c][r] & 4 >> q) {
 					let p = cap(-1, .62 - (i * 4 + q) * .047, 2.82 - r * .036, .018);
-					box(...p, .04, .03, .008, 0xffb02e, 5);
+					box$1(...p, .04, .03, .008, 0xffb02e, 5);
 				}
 			}
 		});
@@ -42642,16 +42832,16 @@ const shops = (walls36 ? [] : [
 	"BOOKS"
 ]).map((name, j) => {
 	let col = neon[j % 6];
-	box(0, 3.01, .36, 15.7, 1.44, .83, 1581873, 35);
+	box$1(0, 3.01, .36, 15.7, 1.44, .83, 1581873, 35);
 	stripeText(name, 0, 3.07, .81, .188, col);
-	box(0, 2.29, 1.48, 15.85, .114, 2.81, col, 56);
+	box$1(0, 2.29, 1.48, 15.85, .114, 2.81, col, 56);
 	for (let s of [-1, 1]) {
-		box(6.7 * s, 1.23, 2.66, .129, 2.46, .129, 3552819, 35);
-		box(1.1 * s, 1.13, .146, .086, 2.25, .18, 0xd6d6d0, 35);
-		box(.41 * s, .96, .235, .051, .37, .086, 0xd7d9df, 35);
-		for (let k = 0; k < 4; k++) box(s * (1.3 + k * 1.5), 2.207, 2.31, .33, .096, .34, 0xffde9a, 5);
+		box$1(6.7 * s, 1.23, 2.66, .129, 2.46, .129, 3552819, 35);
+		box$1(1.1 * s, 1.13, .146, .086, 2.25, .18, 0xd6d6d0, 35);
+		box$1(.41 * s, .96, .235, .051, .37, .086, 0xd7d9df, 35);
+		for (let k = 0; k < 4; k++) box$1(s * (1.3 + k * 1.5), 2.207, 2.31, .33, .096, .34, 0xffde9a, 5);
 	}
-	if (j % 3 === 0) for (let i = -6; i < 6; i++) box(i * 1.21 + .605, 2.12, 2.78, 1.211, .34, .086, i % 2 ? col : 0xeae6d5, 35);
+	if (j % 3 === 0) for (let i = -6; i < 6; i++) box$1(i * 1.21 + .605, 2.12, 2.78, 1.211, .34, .086, i % 2 ? col : 0xeae6d5, 35);
 	return mesh();
 });
 const terrace36 = walls36 && [
@@ -42701,7 +42891,7 @@ const terrace36 = walls36 && [
 	], .23, metal, 35, 12, .12);
 	for (const s of [-1, 1]) {
 		const x = s * .74, q = v === 1 ? .12 : 0;
-		for (let i = 0; i < 4; i++) box(x, .455, -.165 + i * .11, .4, .022, .095, seat, 35);
+		for (let i = 0; i < 4; i++) box$1(x, .455, -.165 + i * .11, .4, .022, .095, seat, 35);
 		for (const a of [-1, 1]) for (const b of [-1, 1]) rod([
 			x + a * .17,
 			0,
@@ -42720,7 +42910,7 @@ const terrace36 = walls36 && [
 			.86,
 			b * .165
 		], .012, metal, 35, 5);
-		for (let i = 0; i < 3; i++) box(x + s * (.205 + i * .013), .61 + i * .095, 0, .018, .07, .36, seat, 35);
+		for (let i = 0; i < 3; i++) box$1(x + s * (.205 + i * .013), .61 + i * .095, 0, .018, .07, .36, seat, 35);
 	}
 	rod([
 		.12,
@@ -42740,7 +42930,7 @@ const terrace36 = walls36 && [
 		.8,
 		-.08
 	], .03, 0xf6f3ec, 35, 8, .04);
-	box(-.02, .815, .02, .1, .15, .012, 1908514, 35);
+	box$1(-.02, .815, .02, .1, .15, .012, 1908514, 35);
 	if (v === 1) {
 		rod([
 			0,
@@ -42810,10 +43000,10 @@ const seats$1 = (() => {
 		0,
 		1
 	]) {
-		box(0, .61, k * .162, 2, .077, .139, 0xb67643, 35);
-		box(0, .973 + k * .145, -.215, 2, .122, .071, 9130024, 35);
+		box$1(0, .61, k * .162, 2, .077, .139, 0xb67643, 35);
+		box$1(0, .973 + k * .145, -.215, 2, .122, .071, 9130024, 35);
 	}
-	for (let s of [-1, 1]) box(s * .73, .382, 0, .112, .51, .52, 2304042, 35);
+	for (let s of [-1, 1]) box$1(s * .73, .382, 0, .112, .51, .52, 2304042, 35);
 	rod([
 		2.16,
 		.16,
@@ -42832,7 +43022,7 @@ const seats$1 = (() => {
 		1.106,
 		0
 	], .352, 7068095, 35, 10);
-	box(-2.64, .42, 0, 2.17, .55, .91, 6775130, 35);
+	box$1(-2.64, .42, 0, 2.17, .55, .91, 6775130, 35);
 	if (compact) for (let s of [
 		-1,
 		0,
@@ -42849,13 +43039,13 @@ const seats$1 = (() => {
 	return mesh();
 })();
 const express = (() => {
-	box(0, 1.81, 0, 17, 3.29, 3.2, 0xd6e0e5, 35);
-	box(0, .79, 0, 17.09, .58, 3.25, 2719406, 35);
+	box$1(0, 1.81, 0, 17, 3.29, 3.2, 0xd6e0e5, 35);
+	box$1(0, .79, 0, 17.09, .58, 3.25, 2719406, 35);
 	for (let s of [-1, 1]) {
-		box(s * 8.53, 2.23, 0, .104, 1.25, 2.81, 1122866, 2);
-		for (let k = -5; k <= 5; k++) box(k * 1.43, 2.11, s * 1.62, 1.27, 1.18, .08, 3491665, 2);
-		box(0, 3.45, s * 1.55, 16.96, .112, .136, 1687534, 56);
-		for (let x of [-7, 7]) box(x, .22, s * 1.15, 2.5, .43, .46, 1185050, 35);
+		box$1(s * 8.53, 2.23, 0, .104, 1.25, 2.81, 1122866, 2);
+		for (let k = -5; k <= 5; k++) box$1(k * 1.43, 2.11, s * 1.62, 1.27, 1.18, .08, 3491665, 2);
+		box$1(0, 3.45, s * 1.55, 16.96, .112, .136, 1687534, 56);
+		for (let x of [-7, 7]) box$1(x, .22, s * 1.15, 2.5, .43, .46, 1185050, 35);
 	}
 	return mesh();
 })();
@@ -42878,9 +43068,9 @@ const wheelRim = (() => {
 	return mesh();
 })();
 const podMesh = (() => {
-	box(0, -.75, 0, 3.1, 1.22, 2.75, 1870246, 35);
-	box(0, .3, 0, 3.02, 1.37, 2.7, 9825790, 56);
-	box(0, 1.12, 0, 3.27, .21, 2.88, 0xf24335, 56);
+	box$1(0, -.75, 0, 3.1, 1.22, 2.75, 1870246, 35);
+	box$1(0, .3, 0, 3.02, 1.37, 2.7, 9825790, 56);
+	box$1(0, 1.12, 0, 3.27, .21, 2.88, 0xf24335, 56);
 	return mesh();
 })();
 const parkTrees = [
@@ -42983,8 +43173,8 @@ const walkers = [
 			.127,
 			.012
 		], .089, i === 4 ? skin : trousers, a, 7, .061);
-		box(s * .124, .091, -.049, .153, .135, .298, i % 2 ? 0xdadbd5 : 1448996, a);
-		box(s * .124, .036, -.049, .164, .041, .306, 0xd6d1be, a);
+		box$1(s * .124, .091, -.049, .153, .135, .298, i % 2 ? 0xdadbd5 : 1448996, a);
+		box$1(s * .124, .036, -.049, .164, .041, .306, 0xd6d1be, a);
 		rod([
 			s * .191,
 			1.355,
@@ -43086,7 +43276,7 @@ const walkers = [
 		.05
 	], .13, hair, 35, 9, .142);
 	if (i === 0 || i === 3) {
-		box(0, 1.635, -.14, .234, .018, .141, 3159378, 35);
+		box$1(0, 1.635, -.14, .234, .018, .141, 3159378, 35);
 		rod([
 			0,
 			1.631,
@@ -43097,8 +43287,8 @@ const walkers = [
 			0
 		], .146, 3159378, 35, 8, .104);
 	}
-	if (i % 3 === 1) box(0, 1.093, .177, .314, .419, .196, 0x9e5829, 35);
-	if (i % 3 === 2) box(.311, .645, -.075, .144, .337, .32, 0xc59b71, 64);
+	if (i % 3 === 1) box$1(0, 1.093, .177, .314, .419, .196, 0x9e5829, 35);
+	if (i % 3 === 2) box$1(.311, .645, -.075, .144, .337, .32, 0xc59b71, 64);
 	return mesh();
 });
 const wardrobe = [
@@ -43537,10 +43727,10 @@ if (!compact) {
 					Z += z / l.length;
 					const c = x > 6900 ? 0xd9cdb6 : x > 2e3 ? 0xa9a7a1 : 0xc3bcae;
 					for (const s of [-1, 1]) {
-						box(x + s * 1.18, .22, z, .24, .56, 2.6, c, 35);
-						box(x, .22, z + s * 1.18, 2.12, .56, .24, c, 35);
+						box$1(x + s * 1.18, .22, z, .24, .56, 2.6, c, 35);
+						box$1(x, .22, z + s * 1.18, 2.12, .56, .24, c, 35);
 					}
-					box(x, .36, z, 2.14, .12, 2.14, 3878178, 35);
+					box$1(x, .36, z, 2.14, .12, 2.14, 3878178, 35);
 				}
 				addTile(X, Z);
 			}
@@ -43667,7 +43857,7 @@ function personModel() {
 		.79,
 		0
 	], .089, 2634812, 35, 8);
-	for (let s of [-1, 1]) box(s * .115, .09, -.052, .19, .12, .32, 2304812, 35);
+	for (let s of [-1, 1]) box$1(s * .115, .09, -.052, .19, .12, .32, 2304812, 35);
 	rod([
 		0,
 		.73,
@@ -43748,8 +43938,8 @@ if (walls36) {
 	walls36.fixed = [9, "PIT LANE GARAGE"];
 	walls36.box(0, 4.1, 0, 24, 8.2, 16, 2308686, 8);
 	walls36.fixed = null;
-} else box(0, 4.1, 0, 24, 8, 16, 2308686, 8);
-box(0, 8.3, 0, 25, .55, 17, 0xcbd8d7, 35);
+} else box$1(0, 4.1, 0, 24, 8, 16, 2308686, 8);
+box$1(0, 8.3, 0, 25, .55, 17, 0xcbd8d7, 35);
 stripeText("DEALERSHIP", 0, 6, 8.4, .33, 0xffedb0);
 let dealerMesh = mesh();
 let sortAt = [1e9, 1e9], sorted = [];
@@ -43780,7 +43970,7 @@ function drawIsland(reflect, depth, probeView) {
 		let reach = depth ? compact ? 345 : 6e3 : reflect ? 510 : probeView ? 900 : compact ? 788 : qualityIndex ? 2600 : 1300;
 		if (hypot(x - px, z - pz) < (depth || reflect || probeView || compact ? reach : max(reach, h * 15)) + (r > 200 ? r * .6 : 0) && fieldCheck(x, z, r, h)) tile(-px, y, -pz);
 	}
-	if (!depth && !reflect) roads(-px, y, -pz);
+	if (!depth && !reflect) roads(-px, y, -pz, fieldCheck);
 	if (!reflect || probeView) {
 		if (!depth || compact) land(-px, y, -pz);
 		if (shore && !depth) shore(-px, y, -pz);
@@ -44151,15 +44341,6 @@ void main(){
 			S.t = 9;
 			trail.length = 0;
 		},
-		shake(t) {
-			const a = (.27 * S.on * (.6 + .4 * min(1, abs(v) / 60)) + 1.3 * S.kick * S.kick + .25 * S.kick) * S.calm;
-			if (!a) return null;
-			return [
-				a * .03 * (sin(t * 47) + .7 * sin(t * 71.3 + 1.3) + .5 * sin(t * 23.1 + .4)),
-				a * .028 * (sin(t * 53.7 + .9) + .7 * sin(t * 37.9 + 2.1)),
-				a * .0056 * (sin(t * 31.7 + .2) + .6 * sin(t * 58.3))
-			];
-		},
 		draw({ jets, tails, pose, eye, right, up, fwd, home, time, aspect, night, lights = null, arrows = null }) {
 			const s = S.on, K = S.kick;
 			if (tails && (s > .05 || trail.length)) {
@@ -44511,7 +44692,7 @@ function resetCar(x, z, a) {
 	resetVertical();
 	nitroFx.reset();
 	state$.v = state$.vx = state$.yawRate = state$.steer = settings$.slip = state$.drift = settings$.lean = settings$.pitch = state$.revWait = state$.combo = state$.zoom = state$.orbit = 0;
-	chase.rate = chase.back = chase.fov = chase.shake = chase.roll = chase.knock = 0;
+	chase.rate = chase.back = chase.fov = chase.roll = chase.knock = 0;
 	state$.dust = [];
 	state$.nearRoad = nearest(px, pz);
 	state$.surface = asphalt(px, pz, nearRoad) ? nearRoad.gravel ? .35 : 0 : 1;
@@ -45381,10 +45562,10 @@ for (let z = DRAG_TRACK_END; z < 120; z += 20) {
 		]
 	]);
 }
-box(0, -.09, (DRAG_TRACK_END + 120) / 2, 500, .13, 120 - DRAG_TRACK_END, 6517824, 40);
+box$1(0, -.09, (DRAG_TRACK_END + 120) / 2, 500, .13, 120 - DRAG_TRACK_END, 6517824, 40);
 for (let s of [-1, 1]) {
-	box(s * 9, .38, (DRAG_TRACK_END + 100) / 2, .58, .72, 100 - DRAG_TRACK_END, 0xaaaeb2, 35);
-	for (let z = DRAG_TRACK_END; z < 100; z += 10) box(s * 8.68, .5, z, .16, .32, 3.8, 0xc44836, 35);
+	box$1(s * 9, .38, (DRAG_TRACK_END + 100) / 2, .58, .72, 100 - DRAG_TRACK_END, 0xaaaeb2, 35);
+	for (let z = DRAG_TRACK_END; z < 100; z += 10) box$1(s * 8.68, .5, z, .16, .32, 3.8, 0xc44836, 35);
 	for (let z = DRAG_TRACK_END + 30; z < 100; z += 42) {
 		rod([
 			s * 13,
@@ -45395,7 +45576,7 @@ for (let s of [-1, 1]) {
 			8,
 			z
 		], .14, 5331812, 35, 8);
-		box(s * 12.5, 8, z, 1.2, .19, .61, 0xf7f4d3, 5);
+		box$1(s * 12.5, 8, z, 1.2, .19, .61, 0xf7f4d3, 5);
 		sprintLights.push([
 			s * 12.5,
 			7.86,
@@ -45405,22 +45586,22 @@ for (let s of [-1, 1]) {
 		]);
 	}
 	for (let z = 0; z > -DRAG_LENGTH; z -= 100) {
-		box(s * 6.4, .085, z, .38, .035, 2.5, 0xe6ece7, 35);
-		box(s * 11, 1.25, z, 2, 2.4, .23, 2306622, 35);
+		box$1(s * 6.4, .085, z, .38, .035, 2.5, 0xe6ece7, 35);
+		box$1(s * 11, 1.25, z, 2, 2.4, .23, 2306622, 35);
 	}
 }
 for (let z of [0, -DRAG_LENGTH]) {
-	for (let j = 0; j < 16; j++) for (let k = 0; k < 2; k++) box(-7.5 + j, .039, z + (k - .5) * .7, 1, .03, .7, (j + k) % 2 ? 2107436 : 0xf8f4e4, 35);
-	for (let s of [-1, 1]) box(s * 10, 3.5, z, 1.2, 7, 1.2, 2239283, 35);
-	box(0, 7, z, 21, 1.46, .86, 1977653, 35);
+	for (let j = 0; j < 16; j++) for (let k = 0; k < 2; k++) box$1(-7.5 + j, .039, z + (k - .5) * .7, 1, .03, .7, (j + k) % 2 ? 2107436 : 0xf8f4e4, 35);
+	for (let s of [-1, 1]) box$1(s * 10, 3.5, z, 1.2, 7, 1.2, 2239283, 35);
+	box$1(0, 7, z, 21, 1.46, .86, 1977653, 35);
 	signage(z === 0 ? "START" : "FINISH", 0, 7, z + .49, .23, 0xe9f3ee);
 }
 for (let i = 0; i < 7; i++) {
-	box(20 + i * 1.35, .6 + i * .61, -44, 1.35, 1.2 + i * 1.22, 70, 9082264, 35);
-	box(-20 - i * 1.35, .6 + i * .61, -44, 1.35, 1.2 + i * 1.22, 70, 6451581, 35);
+	box$1(20 + i * 1.35, .6 + i * .61, -44, 1.35, 1.2 + i * 1.22, 70, 9082264, 35);
+	box$1(-20 - i * 1.35, .6 + i * .61, -44, 1.35, 1.2 + i * 1.22, 70, 6451581, 35);
 }
 for (let s of [-1, 1]) {
-	box(s * 24, 6.9, -44, 14, .4, 74, 3161417, 35);
+	box$1(s * 24, 6.9, -44, 14, .4, 74, 3161417, 35);
 	for (let z of [
 		-76,
 		-42,
@@ -45435,8 +45616,8 @@ for (let s of [-1, 1]) {
 		z
 	], .18, 3951186, 35, 8);
 }
-box(0, 2.75, 0, .33, 5.5, .33, 4540490, 35);
-box(0, 4.05, 0, .76, 1.85, .34, 2173490, 35);
+box$1(0, 2.75, 0, .33, 5.5, .33, 4540490, 35);
+box$1(0, 4.05, 0, .76, 1.85, .34, 2173490, 35);
 Object.assign(letterRows, {
 	"0": [
 		"111",
@@ -45512,7 +45693,7 @@ Object.assign(letterRows, {
 for (let s of [-1, 1]) {
 	const accent = s === 1 ? 573397 : 0xf75031;
 	for (let j = 0; j < 7; j++) {
-		box(s * (19.36 + j * 1.35), 1.21 + j * .61, -44, .1, .145, 70, accent, 56);
+		box$1(s * (19.36 + j * 1.35), 1.21 + j * .61, -44, .1, .145, 70, accent, 56);
 		for (let i = 0; i < 79; i++) {
 			const val = abs(sin(53 * i * j + 16 * i + 8 * s + j * 122.485)), x = s * (19.8 + j * 1.35), z = -77 + .84 * i;
 			if (val < .18) continue;
@@ -45542,11 +45723,11 @@ for (let s of [-1, 1]) {
 				y,
 				z + .22
 			], c, 35);
-			box(x, top + .118, z, .188, .247, .21, i % 3 ? 7160624 : 0xd39676, 35);
+			box$1(x, top + .118, z, .188, .247, .21, i % 3 ? 7160624 : 0xd39676, 35);
 		}
 	}
-	box(17.04 * s, 6.86, -44, .16, .77, 74, 2107189, 35);
-	box(16.94 * s, 6.53, -44, .13, .15, 74, accent, 56);
+	box$1(17.04 * s, 6.86, -44, .16, .77, 74, 2107189, 35);
+	box$1(16.94 * s, 6.53, -44, .13, .15, 74, accent, 56);
 	for (let z = -9; z >= -78; z -= 6) {
 		rod([
 			s * 18,
@@ -45557,7 +45738,7 @@ for (let s of [-1, 1]) {
 			6.84,
 			z
 		], .081, 6977922, 35, 4);
-		box(17.77 * s, 6.48, z, .49, .19, 2.74, 0xffedca, 5);
+		box$1(17.77 * s, 6.48, z, .49, .19, 2.74, 0xffedca, 5);
 		sprintLights.push([
 			s * 17.63,
 			6.33,
@@ -45589,11 +45770,11 @@ for (let s of [-1, 1]) {
 	}
 	for (let j = 1; j < 10; j++) {
 		let z = -100 * j;
-		box(s * 11, 1.5, z, 3.3, 2.46, .246, 1450283, 35);
-		box(s * 11, 2.698, z, 3.34, .177, .276, accent, 56);
+		box$1(s * 11, 1.5, z, 3.3, 2.46, .246, 1450283, 35);
+		box$1(s * 11, 2.698, z, 3.34, .177, .276, accent, 56);
 		signage(String(100 * j), s * 11, 1.56, z + .156, .211, 0xffefd8);
 	}
-	for (let z = -5; z > -1160; z -= 8) box(s * 8.674, .756, z, .12, .083, 5.49, accent, 56);
+	for (let z = -5; z > -1160; z -= 8) box$1(s * 8.674, .756, z, .12, .083, 5.49, accent, 56);
 }
 const dragTrack = mesh();
 const KART_RADIUS_X = 72, KART_RADIUS_Z = 45;
@@ -45611,7 +45792,7 @@ function kartEdge(t, w) {
 	let dx = KART_RADIUS_X * cos(t), dz = KART_RADIUS_Z * sin(t), len = hypot(dx, dz);
 	return [KART_RADIUS_X * sin(t) - dz / len * w, -KART_RADIUS_Z * cos(t) + dx / len * w];
 }
-box(0, -.13, 0, 208, .17, 150, 4875591, 40);
+box$1(0, -.13, 0, 208, .17, 150, 4875591, 40);
 for (let i = 0; i < 192; i++) {
 	let t = i * T / 192, u = (i + 1) * T / 192;
 	let a = kartEdge(t, -5.6), b = kartEdge(t, 5.6), c = kartEdge(u, 5.6), d = kartEdge(u, -5.6);
@@ -45646,22 +45827,22 @@ for (let i = 0; i < 192; i++) {
 	}
 	if (i % 8 === 0) {
 		let p = kartEdge(t, 0), q = kartEdge(u, 0);
-		box(p[0], .038, p[1], .12, .024, .8, 0xe8e2c2, 35);
+		box$1(p[0], .038, p[1], .12, .024, .8, 0xe8e2c2, 35);
 	}
 }
 for (let j = -5; j <= 5; j++) {
 	let p = kartEdge(0, j);
-	box(p[0], .04, p[1], .85, .03, .54, j % 2 ? 2239021 : 0xf5f2de, 35);
+	box$1(p[0], .04, p[1], .85, .03, .54, j % 2 ? 2239021 : 0xf5f2de, 35);
 }
 const kartTrack = mesh();
 function kartBody() {
 	let shell = 0xe63c1f, black = 1382685, metal = 0xa5afb6;
-	box(0, .24, 0, 1.13, .12, 1.52, black, 35);
-	box(0, .38, -.53, .69, .18, .65, shell, 1);
-	box(0, .38, .52, .79, .16, .37, shell, 1);
-	box(0, .52, .11, .48, .25, .45, 2698035, 35);
+	box$1(0, .24, 0, 1.13, .12, 1.52, black, 35);
+	box$1(0, .38, -.53, .69, .18, .65, shell, 1);
+	box$1(0, .38, .52, .79, .16, .37, shell, 1);
+	box$1(0, .52, .11, .48, .25, .45, 2698035, 35);
 	for (let side of [-1, 1]) {
-		box(side * .63, .28, .04, .15, .1, 1.38, metal, 3);
+		box$1(side * .63, .28, .04, .15, .1, 1.38, metal, 3);
 		for (let z of [-.53, .54]) {
 			rod([
 				side * .61,
@@ -45701,17 +45882,17 @@ function kartBody() {
 		.7,
 		.02
 	], .25, black, 35, 20);
-	box(0, .77, .12, .28, .27, .3, 2435377, 35);
+	box$1(0, .77, .12, .28, .27, .3, 2435377, 35);
 	return mesh();
 }
 const kartCar = kartBody();
 for (let p of sprintLights) glare(...p);
 const stripLights = mesh();
 for (let i = 0; i < 3; i++) {
-	box(0, 4.64 - i * .55, .225, .48, .37, .12, 0xffbb35, 5);
+	box$1(0, 4.64 - i * .55, .225, .48, .37, .12, 0xffbb35, 5);
 }
 const dragAmber = mesh();
-box(0, 3, .225, .48, .37, .12, 8257336, 5);
+box$1(0, 3, .225, .48, .37, .12, 8257336, 5);
 const dragGreen = mesh();
 
 // src/graphics/weather.js
@@ -46612,7 +46793,7 @@ if (!compact) (async () => {
 		gl.texStorage3D(gl.TEXTURE_2D_ARRAY, lv, f, n, n, texCount);
 		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 		const a = gl.getExtension("EXT_texture_filter_anisotropic");
-		if (a) gl.texParameterf(gl.TEXTURE_2D_ARRAY, a.TEXTURE_MAX_ANISOTROPY_EXT, qualityIndex === 2 ? 8 : 4);
+		if (a) gl.texParameterf(gl.TEXTURE_2D_ARRAY, a.TEXTURE_MAX_ANISOTROPY_EXT, qualityIndex === 2 ? 16 : 8);
 		gl.activeTexture(gl.TEXTURE0);
 		return t;
 	};
@@ -46979,7 +47160,7 @@ void main(){
   if(thick<1e-6)continue;
   float open=lit?sunThrough(p):1.;
   vec3 c=air*mix(.55,1.,open)+sunC*open;
-  if(pB.z>0.)c+=lampLight(p,vec3(0.,1.,0.))*pB.z;
+  if(pB.z>0.){vec3 l=lampLight(p,vec3(0.,1.,0.));c+=l/(1.+.55*max(l.r,max(l.g,l.b)))*pB.z;} // many floodlights together must not turn the air white
   if(pB.w>0.)c+=beams(p)*pB.w*14.;
   float a=exp(-thick*dt);light+=clear*(1.-a)*c;clear*=a;
  }
@@ -47026,6 +47207,55 @@ function drawFog(t) {
 	return true;
 }
 
+// src/graphics/view-options.js
+const read = (key, most, start) => {
+	try {
+		const n = Math.round(+(localStorage[key] ?? start));
+		return n >= 0 && n <= most ? n : start;
+	} catch {
+		return start;
+	}
+};
+const keep = (key, n) => {
+	try {
+		localStorage[key] = n;
+	} catch {}
+};
+const label = (name, text) => {
+	for (const e of document.querySelectorAll("." + name)) e.textContent = text;
+};
+const sizes = [
+	0,
+	1080,
+	1440,
+	2160
+].slice(0, compact ? 3 : 4), sizeNames = [
+	"Auto",
+	"1080p",
+	"1440p",
+	"4K"
+];
+let pictureRows = sizes[read("rushSize", sizes.length - 1, 0)];
+function pictureSize(d = 1) {
+	const n = (sizes.indexOf(pictureRows) + d + sizes.length) % sizes.length;
+	pictureRows = sizes[n];
+	label("size", "Picture size · " + sizeNames[n]);
+	if (d) keep("rushSize", n);
+}
+let blurOn = read("rushBlur", 1, 0);
+function motionBlur(d = 1) {
+	blurOn = (blurOn + d) % 2;
+	for (const e of document.querySelectorAll(".blur")) e.hidden = compact;
+	label("blur", "Motion blur · " + (blurOn ? "On" : "Off"));
+	if (d) keep("rushBlur", blurOn);
+}
+let shakeOn = read("rushShake", 1, window.matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 1);
+function cameraShake(d = 1) {
+	shakeOn = (shakeOn + d) % 2;
+	label("shake", "Camera shake · " + (shakeOn ? "On" : "Off"));
+	if (d) keep("rushShake", shakeOn);
+}
+
 // src/graphics/resolution.js
 const resolution$ = {
 	get scaleAuto() {
@@ -47039,24 +47269,12 @@ const resolution$ = {
 	},
 	set frameMs(to) {
 		frameMs = to;
-	},
-	get lastScale() {
-		return lastScale;
-	},
-	set lastScale(to) {
-		lastScale = to;
-	},
-	get sharpRest() {
-		return sharpRest;
-	},
-	set sharpRest(to) {
-		sharpRest = to;
 	}
 };
 let fw = 0, fh = 0;
 function finishFrame() {}
-const mbSpeed = (v) => qualityIndex ? clamp((abs(v) - 6) / 20) * .55 : 0;
-let scaleAuto = 1, frameMs = 16.7, lastScale = 0, sharpRest = 0;
+const mbSpeed = (v) => qualityIndex && blurOn ? clamp((abs(v) - 6) / 20) * .55 : 0;
+let scaleAuto = 1, frameMs = 16.7;
 const cardTime = (() => {
 	const x = compact ? null : gl.getExtension("EXT_disjoint_timer_query_webgl2");
 	let q = null, open = false, n = 0;
@@ -47084,8 +47302,50 @@ const cardTime = (() => {
 		}
 	};
 })();
+const LOW = compact ? .65 : .72;
+let looked = 0, rest = 0, pause = 4e3, raised = -1e9, before = 0;
+function autoSize(ms, dt) {
+	resolution$.frameMs += .046 * (dt * 1e3 - frameMs);
+	if (pictureRows) {
+		scaleAuto = 1;
+		return;
+	}
+	if (split && scaleAuto > 1) scaleAuto = 1;
+	if (ms - looked < 1900) return;
+	looked = ms;
+	const card = cardTime.ms;
+	if (frameMs > 20.8 && !(card && card < 13) && !(ms < rest && scaleAuto === 1)) {
+		if (ms - raised < 8e3) {
+			pause = min(6e4, pause * 2);
+			raised = -1e9;
+		}
+		if (scaleAuto >= 1) before = frameMs;
+		if (scaleAuto <= LOW && !card && before && frameMs > before * .93) {
+			scaleAuto = 1;
+			rest = ms + 45e3;
+			return;
+		}
+		scaleAuto = max(LOW, scaleAuto - .07);
+		rest = ms + pause;
+		return;
+	}
+	if (ms - raised > 6e4) pause = 4e3;
+	if (scaleAuto < 1) {
+		if (ms > rest && (!card || card < 12.5 || frameMs < 17.45)) {
+			scaleAuto = min(1, scaleAuto + .045);
+			raised = ms;
+		}
+	} else if (!compact && !split && qualityIndex === 2 && card) {
+		const room = clamp(frameMs * .62, 4.5, 10.5);
+		if (card > room && scaleAuto > 1) {
+			scaleAuto = max(1, scaleAuto - .1);
+			rest = ms + 15e3;
+		} else if (card < room * .78 && scaleAuto < 1.29 && ms > rest) scaleAuto = min(1.3, scaleAuto + .1);
+	}
+}
 function pixelScale() {
 	const pixels = innerWidth * innerHeight;
+	if (pictureRows) return min(pictureRows / min(innerWidth, innerHeight), (compact ? 4096 : 8192) / max(innerWidth, innerHeight), Math.sqrt((compact ? 4e6 : 12e6) / pixels));
 	const cap = (compact ? [
 		72e4,
 		12e5,
@@ -53512,12 +53772,32 @@ function depthStorage(tex, n) {
 }
 depthStorage(blankDepth, 1);
 let parkedShadow = -1;
+function snapSun(n) {
+	const s = V.sun, u = unit(cross(s, [
+		0,
+		1,
+		0
+	])), v = cross(u, s), w = touring() ? [
+		px,
+		carY,
+		pz
+	] : [
+		0,
+		0,
+		-distance
+	], part = (q, half) => {
+		const st = 2 * half / n, a = w[0] * q[0] + w[1] * q[1] + w[2] * q[2];
+		return a - Math.round(a / st) * st;
+	};
+	uni("sunSnap", part(u, 51), part(v, 42));
+}
 function sunPass(draw) {
 	if (compact) return;
 	let n = qualityIndex === 2 && !view36 ? 3072 : qualityIndex ? 2048 : 1024;
 	if (!mode && parkedShadow === model && n === depthSize) return;
 	parkedShadow = mode ? -1 : model;
 	uni("sunBox", 0, 0, 0, 0);
+	snapSun(n);
 	gl.bindFramebuffer(gl.FRAMEBUFFER, shadowTarget);
 	if (depthSize !== n) {
 		if (depthMap) gl.deleteTexture(depthMap);
@@ -54226,6 +54506,42 @@ const render$ = {
 		render = to;
 	}
 };
+const roomOf = [];
+function clearView(ex, ez, time) {
+	const s = roomOf[view36?.i || 0] ??= {
+		free: 1,
+		t: 0
+	}, gap = .45;
+	let free = 1;
+	for (const [bx, bz, w, l] of nearby(px, pz)) {
+		if (max(w, l) < .9) continue;
+		const x = px - bx, z = pz - bz;
+		let a = 0, b = 1, g = abs(x) < w + gap && abs(z) < l + gap ? 0 : gap;
+		if (!g && abs(x) < w && abs(z) < l) continue;
+		for (const [p, d, h] of [[
+			x,
+			ex,
+			w + g
+		], [
+			z,
+			ez,
+			l + g
+		]]) {
+			if (abs(d) < 1e-6) {
+				if (abs(p) > h) a = 2;
+				continue;
+			}
+			const u = (-h - p) / d, v = (h - p) / d;
+			a = max(a, min(u, v));
+			b = min(b, max(u, v));
+		}
+		if (a <= b && a < free) free = a;
+	}
+	free = max(.22, free);
+	const dt = clamp(time - s.t, 0, .1);
+	s.t = time;
+	return s.free = min(free, s.free + (1 - s.free) * (1 - Math.exp(-dt * 3)) + .02 * dt);
+}
 function render(time) {
 	if (dragging()) {
 		leave();
@@ -54267,21 +54583,19 @@ function render(time) {
 			eye[1] + .24 + donutMix * .53 + jumpCam * .48 + .1 * chassis.slide,
 			cos(a) * d
 		];
-		{
-			const k = .0062 * chase.shake + .05 * chase.knock, t = time * 61;
-			eye[0] += k * (sin(t) + .6 * sin(t * 1.73 + 1.1));
-			eye[1] += k * .8 * (sin(t * 1.31 + .7) + .5 * sin(t * 2.17));
+		if (shakeOn && chase.knock > .004) {
+			const k = .055 * chase.knock, t = time * 17;
+			eye[0] += k * cos(a) * sin(t);
+			eye[2] += k * sin(a) * sin(t);
+			eye[1] += k * 1.1 * sin(t * 1.31 + .7);
 		}
 		let groundStep = groundAt(px + eye[0], pz + eye[2]) - groundAt(px, pz);
 		eye[1] += max(-.69, groundStep);
-		for (let b of nearby(px, pz)) {
-			if (abs(px - b[0]) > b[2] + d || abs(pz - b[1]) > b[3] + d) continue;
-			for (let t = .1; t <= 1; t += .06) if (abs(px + eye[0] * t - b[0]) < b[2] + .4 && abs(pz + eye[2] * t - b[1]) < b[3] + .4) {
-				eye[0] *= t * .85;
-				eye[2] *= t * .85;
-				eye[1] += 1;
-				break;
-			}
+		const free = clearView(eye[0], eye[2], time);
+		if (free < 1) {
+			eye[0] *= free;
+			eye[2] *= free;
+			eye[1] += (1 - free) * 1.3;
 		}
 	}
 	let drv36 = null;
@@ -54337,16 +54651,8 @@ function render(time) {
 		up = cross(right, f);
 		lens = (drv36.f1 ? 1.5 : 1.62) * min(1, aspect * 1.45) - .1 * chase.fov - .07 * nitroFx.S.kick * nitroFx.S.calm;
 	}
-	const rattle = mode === 1 && !shooting && !show ? nitroFx.shake(time) : null;
-	if (rattle) {
-		for (const i of [
-			0,
-			1,
-			2
-		]) eye[i] += right[i] * rattle[0] + up[i] * rattle[1];
-	}
-	if (touring() && !shooting && (rattle || abs(chase.roll) > 1e-4)) {
-		const tilt = chase.roll + (rattle ? rattle[2] : 0), c = cos(tilt), n = sin(tilt), r0 = right;
+	if (touring() && !shooting && abs(chase.roll) > 1e-4) {
+		const tilt = chase.roll, c = cos(tilt), n = sin(tilt), r0 = right;
 		right = r0.map((q, i) => q * c + up[i] * n);
 		up = up.map((q, i) => q * c - r0[i] * n);
 	}
@@ -55545,7 +55851,7 @@ const raceBook = [
 	},
 	{
 		id: "touge",
-		name: "Hakone Touge",
+		name: "Hakone Mountain Road",
 		place: "Tokyo mountains",
 		laps: 1,
 		sky: null,
@@ -56707,7 +57013,7 @@ const guideArrow = [
 	return mesh();
 });
 const lampOn = (() => {
-	box(0, 0, 0, .95, .8, .2, 0xff2418, 5);
+	box$1(0, 0, 0, .95, .8, .2, 0xff2418, 5);
 	return mesh();
 })();
 function trackMesh(def, R) {
@@ -56727,15 +57033,15 @@ function trackMesh(def, R) {
 		const arch = (i, text) => place(i, 0, () => {
 			const o = R.w + 3.2;
 			for (const s of [-1, 1]) {
-				box(s * o, 3.7, 0, .9, 7.4, .9, 1581611, 35);
-				box(s * o, 3.7, .5, .2, 7, .08, 0xd2fc42, 5);
+				box$1(s * o, 3.7, 0, .9, 7.4, .9, 1581611, 35);
+				box$1(s * o, 3.7, .5, .2, 7, .08, 0xd2fc42, 5);
 			}
-			box(0, 7.3, 0, o * 2 + .9, 1.9, 1, 1120802, 35);
-			box(0, 8.35, 0, o * 2 + 1.2, .14, 1.2, 0xd2fc42, 5);
+			box$1(0, 7.3, 0, o * 2 + .9, 1.9, 1, 1120802, 35);
+			box$1(0, 8.35, 0, o * 2 + 1.2, .14, 1.2, 0xd2fc42, 5);
 			const size = min(.2, (o * 2 - 2) / (text.length * 5.7));
 			stripeText(text, 0, 7.35, .56, size, 0xffffff);
 			stripeText(text, 0, 7.35, -.56, size, 0xffffff, -1);
-			for (let k = 0; k < 5; k++) box((k - 2) * 1.35, 5.8, .2, 1.05, .95, .4, 790806, 35);
+			for (let k = 0; k < 5; k++) box$1((k - 2) * 1.35, 5.8, .2, 1.05, .95, .4, 790806, 35);
 			for (let a = 0; a < 14; a++) for (let b = 0; b < 3; b++) {
 				const g = R.w * 2 / 14, x = -R.w + a * g, z = b * .7 - 1;
 				quad$1([
@@ -56771,7 +57077,7 @@ function trackMesh(def, R) {
 			if ((j - i) * R.d > 7) for (let q = i - 1; q <= j + 1; q += 2) {
 				const c = R.at(q);
 				place(c, -s * (R.w + 1.4), () => {
-					box(0, .55, 0, 2.3, 1.1, .4, 1711909, 35);
+					box$1(0, .55, 0, 2.3, 1.1, .4, 1711909, 35);
 					for (const o of [-.55, .3]) {
 						const m = o * s;
 						rod([
@@ -57062,15 +57368,15 @@ const splitKeys = (k) => {
 		ShiftLeft: k.ShiftRight
 	}];
 };
-function splitTick() {
+function splitTick(h) {
 	const s = split, raw = keys, pad = gp, k = s.keys || (s.keys = splitKeys(raw));
 	state$.keys = k[0];
 	state$.gp = pads[0];
-	tick(step36);
+	tick(h);
 	seatSwap();
 	state$.keys = k[1];
 	state$.gp = pads[1];
-	tick(step36);
+	tick(h);
 	seatSwap();
 	state$.keys = raw;
 	state$.gp = pad;
@@ -59101,15 +59407,15 @@ function huntSpot(c) {
 mesh$.data = [];
 {
 	const wood = 7028509, dk = 4860434, gold = 0xe0a92e;
-	box(0, .42, 0, 1.7, .84, 1.05, wood, 35);
-	for (const x of [-.62, .62]) box(x, .43, 0, .16, .88, 1.1, gold, 3);
-	for (const y of [.06, .8]) box(0, y, 0, 1.76, .1, 1.11, gold, 3);
+	box$1(0, .42, 0, 1.7, .84, 1.05, wood, 35);
+	for (const x of [-.62, .62]) box$1(x, .43, 0, .16, .88, 1.1, gold, 3);
+	for (const y of [.06, .8]) box$1(0, y, 0, 1.76, .1, 1.11, gold, 3);
 	for (const x of [
 		-.3,
 		0,
 		.3
-	]) box(x, .42, .53, .03, .7, .02, dk, 35);
-	box(0, .9, 0, 1.5, .12, .86, 0xffc940, 4);
+	]) box$1(x, .42, .53, .03, .7, .02, dk, 35);
+	box$1(0, .9, 0, 1.5, .12, .86, 0xffc940, 4);
 }
 const chestBase = mesh();
 mesh$.data = [];
@@ -59136,7 +59442,7 @@ mesh$.data = [];
 			0
 		], p(a, s * .85), p(b, s * .85), wood, 35);
 	}
-	box(0, .86, -.58, .26, .34, .1, gold, 3);
+	box$1(0, .86, -.58, .26, .34, .1, gold, 3);
 }
 const chestLid = mesh();
 mesh$.data = [];
@@ -59522,7 +59828,7 @@ const shards = [];
 		shards.push(mesh());
 	}
 	for (let i = 0; i < 2; i++) {
-		for (let j = 0; j < 7; j++) box((D() - .5) * .5, .012, (D() - .5) * .5, .03 + .03 * D(), .018, .03 + .02 * D(), 0xbfe3ea, 35);
+		for (let j = 0; j < 7; j++) box$1((D() - .5) * .5, .012, (D() - .5) * .5, .03 + .03 * D(), .018, .03 + .02 * D(), 0xbfe3ea, 35);
 		shards.push(mesh());
 	}
 }
@@ -60656,7 +60962,7 @@ const jobList36 = [
 		track: "touge",
 		n: 5,
 		skill: 2,
-		name: "Hakone Touge Cup",
+		name: "Hakone Mountain Cup",
 		place: "Tokyo mountains",
 		pay: 7500
 	},
@@ -61603,9 +61909,9 @@ function kartRace() {
 		startRaceMission(i);
 	}
 }
-box(0, 3.1, 0, .34, 6.2, .34, 0xd2fc42, 4);
+box$1(0, 3.1, 0, .34, 6.2, .34, 0xd2fc42, 4);
 const gatePost = mesh();
-box(0, 6.4, 0, 1, .5, .3, 0xd2fc42, 4);
+box$1(0, 6.4, 0, 1, .5, .3, 0xd2fc42, 4);
 const gateBar = mesh();
 function streetScene() {
 	const j = job36;
@@ -61936,7 +62242,7 @@ function footToggle() {
 	roam$.donutMix = 0;
 	for (const q of chassis.wheels) q.w = 0;
 	nitroFx.reset();
-	chase.back = chase.fov = chase.shake = chase.roll = chase.knock = 0;
+	chase.back = chase.fov = chase.roll = chase.knock = 0;
 	state$.foot36 = {
 		car: {
 			x: px,
@@ -62279,8 +62585,8 @@ function tree(x, z, H) {
 		H * .95,
 		z
 	], .17, 4863012, 35, 8, .03);
-	box(x, .32, z, 1.5, .64, 1.5, 5906204, 35);
-	box(x, .6, z, 1.6, .1, 1.6, 0xc9a15a, 35);
+	box$1(x, .32, z, 1.5, .64, 1.5, 5906204, 35);
+	box$1(x, .6, z, 1.6, .1, 1.6, 0xc9a15a, 35);
 	for (let i = 0; i < tiers; i++) {
 		const t = i / (tiers - 1), y = 1.15 + (H - 1.55) * t, r = .12 + 2.55 * (1 - t) ** .92, m = Math.round(14 + 52 * (1 - t));
 		for (let j = 0; j < m; j++) {
@@ -62605,20 +62911,7 @@ function loop(ms) {
 	let dt = min(.08, (ms - last) * .001);
 	last = ms;
 	if (mode && !paused && !shooting && !atlas) {
-		resolution$.frameMs += .046 * (dt * 1e3 - frameMs);
-		if (split && scaleAuto > 1) resolution$.scaleAuto = 1;
-		if (ms - lastScale > 1900) {
-			if (frameMs > 20.8) resolution$.scaleAuto = max(compact ? .65 : .72, scaleAuto - .07);
-			else if (frameMs < 17.45 && scaleAuto < 1) resolution$.scaleAuto = min(1, scaleAuto + .045);
-			else if (!compact && !split && qualityIndex === 2 && cardTime.ms) {
-				const room = clamp(frameMs * .62, 4.5, 10.5);
-				if (cardTime.ms > room && scaleAuto > 1) {
-					resolution$.scaleAuto = max(1, scaleAuto - .1);
-					resolution$.sharpRest = ms + 15e3;
-				} else if (cardTime.ms < room * .78 && scaleAuto >= 1 && scaleAuto < 1.29 && ms > sharpRest) resolution$.scaleAuto = min(1.3, scaleAuto + .1);
-			}
-			resolution$.lastScale = ms;
-		}
+		autoSize(ms, dt);
 	}
 	controls();
 	sampleMouse(dt);
@@ -62641,13 +62934,13 @@ function loop(ms) {
 	} else if (!paused && !atlas) {
 		if (mode) {
 			if (crashSlow > 0) damage$.crashSlow -= dt;
-			driving$.debt += dt * (crashSlow > 0 ? .38 : 1);
-			while (debt >= step36) {
-				if (split) splitTick();
-				else tick(step36);
-				trails.step(step36);
-				driving$.debt -= step36;
+			const total = debt + dt * (crashSlow > 0 ? .38 : 1), n = Math.max(1, Math.ceil(total / step36 - .02)), h = abs(total / n / step36 - 1) < 1e-6 ? step36 : total / n;
+			for (let i = 0; i < n; i++) {
+				if (split) splitTick(h);
+				else tick(h);
+				trails.step(h);
 			}
+			driving$.debt = max(0, total - n * h);
 			state$.gear = chassis.index + 1;
 			$("speed").textContent = String(Math.round(hypot(v, touring() ? chassis.vy : 0) * 3.6)).padStart(3, "0");
 			$("gear").textContent = "KM/H";
@@ -62704,6 +62997,9 @@ function travelHere() {
 	travel(selected);
 }
 volumetricFog(0);
+pictureSize(0);
+motionBlur(0);
+cameraShake(0);
 setup36();
 upscaling(0);
 rays(0);
@@ -62722,6 +63018,9 @@ window.rush = {
 	},
 	volumetricFog,
 	movieColours,
+	pictureSize,
+	motionBlur,
+	cameraShake,
 	driverSet,
 	driverName,
 	footToggle,
@@ -62834,11 +63133,15 @@ if (!compact) for (let f of [
 if (!compact) {
 	await progress("Growing trees and plants…", 92);
 	await Promise.all([loadNature().catch((e) => console.warn("Plants did not load", e)), loadPeople().catch((e) => console.warn("People did not load", e))]);
-	const kp = gl.getExtension("KHR_parallel_shader_compile"), f = pipe.fbo([
-		pipe.tex(8, 8, gl.RGBA16F, 0, 0, gl.NEAREST),
-		pipe.tex(8, 8, gl.RGB10_A2, 0, 0, gl.NEAREST),
-		pipe.tex(8, 8, gl.RG16F, 0, 0, gl.NEAREST)
-	]), va = gl.createVertexArray(), list = [
+	const kp = gl.getExtension("KHR_parallel_shader_compile"), targets = [
+		gl.RGBA16F,
+		gl.RGB10_A2,
+		gl.RG16F
+	].map((t) => pipe.tex(8, 8, t, 0, 0, gl.NEAREST)), trial = [
+		1,
+		2,
+		3
+	].map((n) => pipe.fbo(targets.slice(0, n))), va = gl.createVertexArray(), list = [
 		mainP,
 		cityP,
 		roadP,
@@ -62860,8 +63163,10 @@ if (!compact) {
 		await progress("Preparing graphics… " + (i + 1) + " of " + list.length, 93 + i);
 		const P = list[i];
 		if (kp) for (let k = 0; k < 1200 && !gl.isContextLost() && !gl.getProgramParameter(P.p, kp.COMPLETION_STATUS_KHR); k++) await new Promise((r) => setTimeout(r, 50));
-		gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, trial[P.layers - 1]);
 		gl.viewport(0, 0, 8, 8);
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, null);
 		sync(P);
 		gl.bindVertexArray(va);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -62869,6 +63174,8 @@ if (!compact) {
 	}
 	gl.bindVertexArray(null);
 	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+	for (const f of trial) gl.deleteFramebuffer(f);
+	for (const t of targets) gl.deleteTexture(t);
 	for (let i = 0; i < 9 && gl.getError(); i++);
 }
 await progress("Starting the engine…", 98);

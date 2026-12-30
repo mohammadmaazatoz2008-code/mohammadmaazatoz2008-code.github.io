@@ -38,7 +38,7 @@
      if(e.target.state==='redundant'&&!reg.active)report('Offline save failed. Reconnect and reopen the game.')
     });
     await navigator.serviceWorker.ready;
-    let ready=await Promise.all(['/iphone','/coast.jpg','/ranges.bin','/pad36.js','/style36.css','/engine36.js'].map(path=>caches.match(path)));
+    let ready=await Promise.all(['/','/coast.jpg','/ranges.bin','/pad36.js','/style36.css','/engine36.js'].map(path=>caches.match(path)));
     if(ready.every(Boolean))report('Ready for offline play',true);
     else report('Connect and reopen to save game files.')
    };
@@ -72,7 +72,7 @@
   }catch{return 'full'}
  })();
  let liteChoice=null;try{liteChoice=localStorage.rushLite}catch{}
- const phone=isIOS||android||location.pathname.startsWith('/iphone');
+ const phone=isIOS||android;
  const compact=phone||location.search.includes('lite=1')||(!location.search.includes('full=1')&&liteChoice==='1');
  const stage=el('stage'),screen=el('launch'),play=el('driveNow'),how=el('installFirst'),bar=el('progress');
  const embedded=/FBAN|FBAV|Instagram|GSA\/|ChatGPT/i.test(navigator.userAgent);
@@ -86,7 +86,7 @@
   stage.textContent=reason;
   bar.hidden=true;play.hidden=false;
   play.textContent=compact?'Retry launch':phone?'Try mobile graphics':'Try low-end mode';
-  play.onclick=()=>{if(phone||compact)location.replace((phone?'/iphone':'/')+'?retry='+Date.now());else{try{localStorage.rushLite='1'}catch{}location.replace('/?lite=1&retry='+Date.now())}};
+  play.onclick=()=>{if(phone||compact)location.replace('/?retry='+Date.now());else{try{localStorage.rushLite='1'}catch{}location.replace('/?lite=1&retry='+Date.now())}};
   installLabels()
  };
  window.rushBoot={compact,

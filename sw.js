@@ -1,5 +1,5 @@
 // Each published build gets a distinct, complete set of offline assets.
-const prefix='street-rush-shell-',version=prefix+'d4c66039b6ac50be';
+const prefix='street-rush-shell-',version=prefix+'8501b43ad3fe0468';
 const assets=['/','/pad36.js','/style36.css','/aura.jpg','/coast.jpg','/engine36.js','/sound36.js','/manifest.webmanifest','/rush-192.png','/rush-512.png','/rush-mask.png','/rush-ios.png','/ranges.jpg','/ranges.bin'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(version);
@@ -19,7 +19,7 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 self.addEventListener('fetch',e=>{
  const req=e.request,url=new URL(req.url);
  if(req.method!=='GET'||url.origin!==self.location.origin)return;
- const path=url.pathname==='/index.html'?'/':url.pathname==='/iphone/'?'/iphone':url.pathname;
+ const path=url.pathname==='/index.html'?'/':url.pathname;
  if(/^\/(cars|world|sounds|tex|sky|people)\//.test(path)){ // Models and scenery are kept after first use.
   e.respondWith((async()=>{
    const cache=await caches.open(version),hit=await cache.match(req);if(hit)return hit;
@@ -29,7 +29,7 @@ self.addEventListener('fetch',e=>{
  if(!assets.includes(path))return; // Race rooms always use the network.
  e.respondWith((async()=>{
   const cache=await caches.open(version);
-  if(path==='/'||path==='/iphone'){
+  if(path==='/'){
    try{
     const res=await Promise.race([fetch(req),new Promise(resolve=>setTimeout(()=>resolve(null),2500))]);
     if(res?.ok&&res.headers.get('Content-Type')?.includes('text/html'))return res;
