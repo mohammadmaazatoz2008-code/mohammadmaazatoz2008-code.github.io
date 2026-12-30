@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 16eb6658f13ae6b4
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 9ea100ae0168f7dd
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -12647,19 +12647,24 @@ const offRoad = {
 };
 const gravelGrip = (id) => .84 + .17 * sat36((offRoad[id] || .76) * 4.5 - 3.45);
 const peakLong = .1, peakFront = .112, peakRear = .128;
+const stiff = [
+	.7,
+	.72,
+	.86
+];
 function steerStep(st, input, speed, q, d, keyb, gain, dt) {
 	if (keyb || !input) {
 		if (d.f1) {
 			const r = keyRate36(st, input, speed, q.slide) * gain * dt * 2.3;
 			return Math.abs(input - st) <= r ? input : st + Math.sign(input - st) * r;
 		}
-		const f = sat36((speed - 12) / 60), r = (!input ? 10.5 - 2.5 * f : st * input < 0 ? 13.5 - 4.5 * f : 7.6 - 3.2 * f) * gain * dt;
+		const f = sat36((speed - 12) / 60), r = (!input ? 17 - 3 * f : st * input < 0 ? 21 - 5 * f : 7 - 3 * f + (9 - 3 * f) * Math.abs(st)) * gain * dt;
 		return Math.abs(input - st) <= r ? input : st + Math.sign(input - st) * r;
 	}
 	const fast = sat36(speed / 75);
-	return st + (input - st) * (1 - Math.exp(-(d.f1 ? 38 : input * st < 0 ? 40 - 6 * fast : 34 - 6 * fast) * gain * dt));
+	return st + (input - st) * (1 - Math.exp(-(d.f1 ? 38 : input * st < 0 ? 70 - 8 * fast : 60 - 8 * fast) * gain * dt));
 }
-const keen36 = (d) => d.keen || (d.keen = sat36(1.16 - (d.mass - 1150) / 4200 - Math.max(0, d.cg - .46) * .9, .66, 1.14));
+const keen36 = (d) => d.keen || (d.keen = sat36(1.16 - (d.mass - 1150) / 4200 - Math.max(0, d.cg - .46) * .9, .8, 1.15));
 function keyRate36(now, goal, speed, slide) {
 	const f = sat36((speed - 12) / 55), r = !goal ? 6 - 1.6 * f : now * goal < 0 ? 8.4 - 3.2 * f : 4.9 - 2.7 * f;
 	return r + (8.2 - r) * .55 * slide;
@@ -12673,9 +12678,9 @@ const brakeHelp = [
 	3.6,
 	2.5
 ], cornerHelp = [
-	1.28,
-	1.2,
-	1
+	1.34,
+	1.26,
+	1.03
 ];
 function newChassis() {
 	return {
@@ -12741,7 +12746,7 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 		q.live = 1;
 		for (let i = 0; i < 4; i++) W[i].w = speed / radii[id][i < 2 ? 0 : 1];
 	}
-	const u = speed, U = Math.abs(u), V = Math.hypot(u, q.vy), dir = u < -.05 ? -1 : 1, level = assist.preset, f1 = !!d.f1, tc = f1 ? 2 : assist.tc, esc = f1 ? 2 : assist.esc, help = [
+	const u = speed, U = Math.abs(u), V = Math.hypot(u, q.vy), dir = u < -.05 ? -1 : 1, level = assist.preset, f1 = !!d.f1, firm = f1 ? 1 : stiff[level] + (1 - stiff[level]) * q.slide, pkF = peakFront * firm, pkR = peakRear * firm, tc = f1 ? 2 : assist.tc, esc = f1 ? 2 : assist.esc, help = [
 		1,
 		.8,
 		0
@@ -12805,14 +12810,15 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 	const trail0 = [
 		.95,
 		.92,
-		.62
+		f1 ? .62 : .85
 	][level], trail = trail0 + (1 - trail0) * Math.max(q.slide, level < 2 ? 1 - sat36((V - 9) / 14) : 0);
 	const ask36 = Math.abs(steering), wheel36 = level < 2 ? Math.sign(steering) * (.9 * (1 - Math.sqrt(1 - .96 * Math.min(1, ask36))) / .8 + .1 * ask36) : steering;
 	const near36 = !f1 && level < 2, x36 = Math.min(1, ask36), wheelSlip = near36 ? wheel36 * q.slide + (1 - q.slide) * Math.sign(steering) * (.96 * (1 - Math.sqrt(1 - .97 * x36)) / .827 + .04 * x36) : wheel36;
-	let rack = dir > 0 ? wheelSlip * (.6 * (1 - lowGear) + lowGear * ((1.14 - .2 * sat36((V - 30) / 50)) * peakFront + (catching ? .12 * Math.min(1, Math.abs(bf) * 3) : 0))) + bf * trail * sat36(V / 6) : steering * .5;
-	q.lock += (sat36(rack, -.66, .66) - q.lock) * (1 - Math.exp(-dt * (f1 ? 60 : near36 ? 44 : 20 + 16 * q.slide)));
+	let rack = dir > 0 ? wheelSlip * (.6 * (1 - lowGear) + lowGear * ((1.14 - .2 * sat36((V - 30) / 50)) * pkF + (catching ? .12 * Math.min(1, Math.abs(bf) * 3) : 0))) + bf * trail * sat36(V / 6) : steering * .5;
+	q.lock += (sat36(rack, -.66, .66) - q.lock) * (1 - Math.exp(-dt * (f1 ? 60 : near36 ? 72 : 38)));
 	const turnLoad = q.ay * cg / 9.81, foreLoad = q.ax * cg / (9.81 * L), spring = springRate[id], rollbar = id === 2 ? 72 : 43, aero = .6125 * U * U * d.down, off = surface === 1 ? offRoad[id] || .76 : surface ? gravelGrip(id) : 1;
 	const share = level < 2 ? awd * (1 - .75 * Math.abs(steering)) : awd;
+	const calm = !f1 && level === 2, holdFront = calm ? .97 : 1, holdRear = calm && !brakeHand ? 1.16 : 1;
 	let capSum = 0, forceX = 0, forceY = 0, yaw = 0, skid = 0, absOn = 0, impact = 0, burn = 0;
 	const spun = W.map((w) => w.w), high = W.map((w) => w.height);
 	for (let i = 0; i < 4; i++) {
@@ -12841,9 +12847,9 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 			1.06,
 			1
 		][level];
-		const capX = grip * bite * d.brakes * (pedal ? 1.09 * brakeHelp[level] : wheelBite[id]), capY = grip * d.mu * 1.084 * (f1 ? 1.24 : cornerHelp[level]);
+		const capX = grip * bite * d.brakes * (pedal ? 1.09 * brakeHelp[level] : wheelBite[id]), capY = grip * d.mu * 1.084 * (f1 ? 1.24 : cornerHelp[level]) * (front ? holdFront : holdRear);
 		capSum += capY;
-		const ref = Math.max(Math.abs(long), 3), sy = -across / ref / (front ? peakFront : peakRear);
+		const ref = Math.max(Math.abs(long), 3), sy = -across / ref / (front ? pkF : pkR);
 		const split = front ? share : 1 - share;
 		let torque = (drive + coast) * split * .5;
 		if (split) {
@@ -12880,7 +12886,7 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 		forceY += Y;
 		yaw += Y * arm - X * lat;
 		w.slip = sat36((w.w * R - long) / ref, -1.5, 3);
-		w.alpha = Math.atan(sy * (front ? peakFront : peakRear));
+		w.alpha = Math.atan(sy * (front ? pkF : pkR));
 		w.spin = (w.spin - w.w * dt) % (Math.PI * 2);
 		w.skid = flying ? 0 : sat36((p - 1.05) * .55) * sat36(Math.max(Math.abs(w.w * R), V) / 6);
 		skid = Math.max(skid, w.skid);
@@ -12903,7 +12909,7 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 	let nudge = 0;
 	if (!flying && dir > 0 && V > 2) {
 		const steady = -sat36(V / 9) * [
-			.6,
+			calm && !brakeHand ? 2 + 3 * sat36((V - 38) / 35) : .6,
 			5 + 18 * sat36((V - 14) / 46),
 			7 + 10 * sat36((V - 14) / 46)
 		][esc] * (q.r - path) + sat36(V / 9) * [
@@ -12934,7 +12940,7 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 				1,
 				1.12
 			][esc] * (1 - (q.free || 0)) * (1 - .88 * (q.daze || 0));
-			grip36 = sat36(((aim - q.r) * 22 * keen - yaw / inertiaZ * .68) * hold36, -60, 60) + loose * 70 * sat36(V / 9);
+			grip36 = sat36(((aim - q.r) * 32 * keen - yaw / inertiaZ * .68) * hold36, -60, 60) + loose * 70 * sat36(V / 9);
 		}
 		nudge = grip36 * (1 - q.slide) + hold * q.slide;
 		if (f1) {
@@ -13076,7 +13082,7 @@ const chase = {
 	knock: 0
 };
 function cameraStep(dt, speed) {
-	const goal = course + slip * (.46 - .1 * chassis.slide), gap = Math.atan2(sin(goal - camDir), cos(goal - camDir)), k = 46 - 20 * chassis.slide - 26 * donutMix;
+	const goal = course + slip * (.46 - .1 * chassis.slide), gap = Math.atan2(sin(goal - camDir), cos(goal - camDir)), k = 58 - 30 * chassis.slide - 38 * donutMix;
 	chase.rate += (gap * k - chase.rate * 2 * Math.sqrt(k) * .94) * dt;
 	state$.camDir += chase.rate * dt;
 	if (abs(gap) > 2.6) {
