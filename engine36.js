@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check c19e89d111668dfb
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 16eb6658f13ae6b4
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -250,18 +250,19 @@ float farVis(vec3 p,vec3 n){
 }
 float sunVisibility(vec3 p,vec3 n){
  if(sunE.r+sunE.g<=.0001)return 0.;
- vec3 u=sunCoord(p+n*.028)*.5+.5;vec2 pad=abs(u.xy-.5);
+ vec3 u=sunCoord(p+n*(.028+.055*(1.-abs(dot(n,sun)))))*.5+.5; // further off where the sun only grazes, or the surface shades itself in stripes
+ vec2 pad=abs(u.xy-.5);
  float outside=passData.y<2.?1.:smoothstep(.43,.492,max(pad.x,pad.y)),v=1.;
  if(outside<1.){
   float px=1./passData.y;u.z-=.000028;
   v=textureLod(solarDepth,u,0.);
   if(passData.y>=2048.){
-   // rotate the taps from pixel to pixel, the temporal pass turns them into a soft edge
+   // Twelve looks on a spiral, turned from pixel to pixel; the temporal pass blends the turns into one soft edge.
+   // The four outer ones come first: when they agree, there is no edge here and the other eight are not needed.
    float a=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))+jit.z*.618);
-   mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a))*px*1.7;
-   v+=textureLod(solarDepth,u+vec3(R*vec2(.9,.1),0.),0.)+textureLod(solarDepth,u+vec3(R*vec2(-.35,.85),0.),0.)+textureLod(solarDepth,u+vec3(R*vec2(-.7,-.62),0.),0.);
-   v+=textureLod(solarDepth,u+vec3(R*vec2(.42,-1.45),0.),0.)+textureLod(solarDepth,u+vec3(R*vec2(1.3,1.),0.),0.)+textureLod(solarDepth,u+vec3(R*vec2(-1.62,.2),0.),0.);
-   v/=7.;
+   v=0.;for(int i=0;i<12;i++){int k=i<4?11-i:i-4;
+    float r=sqrt((float(k)+.5)/12.)*2.3*px,b=a+float(k)*2.39996;v+=textureLod(solarDepth,u+vec3(cos(b)*r,sin(b)*r,0.),0.);if(i==3&&(v<.001||v>3.999)){v*=3.;break;}}
+   v/=12.;
   }
  }
  if(outside>0.)v=mix(v,farVis(p,n),outside);
@@ -2017,7 +2018,7 @@ const pipe = compact ? null : (() => {
   ivec2 px=ivec2(gl_FragCoord.xy)*2;float d=texelFetch(tA,px,0).r;if(d<2e-5){o=vec4(1.);return;}
   vec2 uv=(vec2(px)+.5)/pA.xy;float z=zOf(d);vec3 P=rayAt(uv)*z,n=unocta(texelFetch(tB,px,0).xy);
   if(dot(n,n)<.5){o=vec4(1.);return;}
-  float a0=6.2832*ign(gl_FragCoord.xy),r0=hash(gl_FragCoord.xy+jit.z*3.1),sum=0.,big=0.;const int N=12;
+  float a0=6.2832*ign(gl_FragCoord.xy+5.588238*jit.z),r0=hash(gl_FragCoord.xy+jit.z*3.1),sum=0.,big=0.;const int N=12;
   for(int i=0;i<N;i++){
    float t=(float(i)+r0)/float(N),rad=i%2==0?mix(.05,.9,t*t):mix(.4,5.5,t*t);
    float a=a0+float(i)*2.39996;vec2 q=uv+vec2(cos(a),sin(a))*vec2(lens.x,lens.y)*rad/z*.5;
@@ -4047,7 +4048,7 @@ function sprite(c, k) {
 	], c, k);
 	return mesh();
 }
-const smoke = sprite(0, 12), glow = sprite(0xff001c, 13), flame = sprite(43775, 13), white = sprite(0xf0ffff, 13);
+const smoke$1 = sprite(0, 12), glow = sprite(0xff001c, 13), flame = sprite(43775, 13), white = sprite(0xf0ffff, 13);
 
 // src/cars/supra.js
 const supraTools = {
@@ -13127,7 +13128,7 @@ function panelMesh(instanced = false) {
 		gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, 0);
 	};
 }
-function loft(rows, col, k, closed = false) {
+function loft$1(rows, col, k, closed = false) {
 	let m = rows.length - 1, n = rows[0].length - 1;
 	let normals = rows.map((r, i) => r.map((p, j) => unit(cross(sub(rows[min(m, i + 1)][j], rows[max(0, i - 1)][j]), sub(r[j === n && closed ? 1 : min(n, j + 1)], r[!j && closed ? n - 1 : max(0, j - 1)])))));
 	flushPanels();
@@ -13150,7 +13151,7 @@ function wheelSet(style, low, mid = false) {
 		7698561,
 		0xbfc9db
 	][style];
-	const ring = (pairs, c, k) => loft(pairs.map(([x, r]) => steps(N, (t) => [
+	const ring = (pairs, c, k) => loft$1(pairs.map(([x, r]) => steps(N, (t) => [
 		x,
 		r * cos(t * T),
 		r * sin(t * T)
@@ -13210,7 +13211,7 @@ function wheelSet(style, low, mid = false) {
 			[.083, .115]
 		], 4474700, 82);
 	}
-	loft(steps(low ? 4 : 16, (t) => {
+	loft$1(steps(low ? 4 : 16, (t) => {
 		let a = (t - .5) * 1.24, b = .042 * min(1, .5 + sin(t * PI) * 3);
 		return steps(10, (u) => [
 			.059 + .043 * cos(u * T),
@@ -13236,7 +13237,7 @@ function wheelSet(style, low, mid = false) {
 	][style], split = style === 1 || style === 4;
 	for (let j = 0; j < count; j++) for (let sign of split ? [-1, 1] : [1]) {
 		const angle = T * j / count;
-		loft(steps(low ? 3 : mid ? 6 : 12, (t) => {
+		loft$1(steps(low ? 3 : mid ? 6 : 12, (t) => {
 			let w = style === 0 ? .032 + .037 * (1 - t) ** 3 + .027 * t ** 4 : split ? .011 + .008 * (1 - t) ** 4 : .012 + .011 * (1 - t) ** 3 + .005 * t ** 4;
 			let r = .049 + (rim - .061) * t, a = angle + sign * (split ? .164 * t : style === 0 ? 0 : .13 * sin(t * 2));
 			let x = .108 + .006 * t + .014 * sin(t * PI);
@@ -13603,12 +13604,12 @@ function grandTourer(id, level = false) {
 	const axle = fitments[id][2], black = 1053211, silver = 0xd4d7dd, white = 0xffffff;
 	const density = level === 3 ? .15 : low ? .27 : mid ? .5 : compact ? .64 : 1.2;
 	const S = (n, f) => steps(max(3, Math.round(n * density)), f);
-	const grid = (n, m, fn, col = white, k = 1, loop = false) => loft(S(n, (t) => S(m, (u) => fn(t, u))), col, k, loop);
+	const grid = (n, m, fn, col = white, k = 1, loop = false) => loft$1(S(n, (t) => S(m, (u) => fn(t, u))), col, k, loop);
 	const sp = (x, p = .61) => Math.sign(x) * abs(x) ** p;
 	const oval = (fn, c, k, p = .64) => grid(14, 26, (t, u) => fn(sp(sin(t * PI), p) * sp(cos(T * u), p), sp(cos(t * PI), p), sp(sin(t * PI), p) * sp(sin(T * u), p)), c, k, true);
 	const trim = (ps, r = .0035, col = black, k = 35) => {
 		let last;
-		loft(ps.map((p, j) => {
+		loft$1(ps.map((p, j) => {
 			let d = unit(sub(ps[min(ps.length - 1, j + 1)], ps[max(0, j - 1)])), b = unit(cross(d, last || (abs(d[1]) > .94 ? [
 				1,
 				0,
@@ -14268,11 +14269,11 @@ function grandTourer(id, level = false) {
 		];
 	}
 	const clear = [], lenses = [], painted = (rows) => {
-		if (!bug) return loft(rows, white, 1);
+		if (!bug) return loft$1(rows, white, 1);
 		let j = rows.findIndex((row) => row[0][2] > .93);
-		if (j < 0) return loft(rows, white, 1);
-		if (j > 0) loft(rows.slice(0, j + 1), white, 1);
-		if (j < rows.length - 1) loft(rows.slice(j), 2830136, 60);
+		if (j < 0) return loft$1(rows, white, 1);
+		if (j > 0) loft$1(rows.slice(0, j + 1), white, 1);
+		if (j < rows.length - 1) loft$1(rows.slice(j), 2830136, 60);
 	}, pane = (rows, glass = false) => glass ? clear.push(rows) : painted(rows);
 	const zs = S(150, (t) => (nose + tail) * t - nose);
 	for (let o of [-axle, axle]) {
@@ -14288,7 +14289,7 @@ function grandTourer(id, level = false) {
 			return [...S(26, (t) => side(s, z, y + (shoulder - y) * t)), ...S(20, (t) => side(s, z, shoulder + (h - shoulder) * sin(PI * t * .5))).slice(1)];
 		});
 		painted(rows);
-		loft(rows.map((r) => [r[0], [
+		loft$1(rows.map((r) => [r[0], [
 			s * .53,
 			r[0][1] - .018,
 			r[0][2]
@@ -14767,7 +14768,7 @@ function grandTourer(id, level = false) {
 				let pipes = bm ? [.462, .605] : bug ? [.077, .215] : mac ? [.439] : [.09];
 				if (!low) for (let x of pipes) {
 					let height = mac ? .567 : .284;
-					loft([
+					loft$1([
 						[0, .004],
 						[.068, .072],
 						[.119, .075],
@@ -14895,8 +14896,8 @@ function grandTourer(id, level = false) {
 			}
 		}
 	}
-	for (let pane of clear) loft(pane, black, pub || level ? 67 : 87);
-	for (let pane of lenses) loft(pane, 0xe8f1f8, 49);
+	for (let pane of clear) loft$1(pane, black, pub || level ? 67 : 87);
+	for (let pane of lenses) loft$1(pane, 0xe8f1f8, 49);
 	return rolling(panelMesh(), id, !!level, level === 2 ? streetWheels[(id - 92) % 3] : farWheel);
 }
 cars[1] = rolling(manthey(false), 1);
@@ -27485,7 +27486,8 @@ function hapticBed() {
 			let p = ps[i], pad = hapticRacer(i);
 			if (pad < 0 || !p || performance.now() - feelPads[pad].at < 48) continue;
 			let running = race.clock >= 0, load = p.throttle || 0, speed = clamp(p.v / (race.kart ? 34 : 130));
-			feelSend(pad, running ? .02 + load * .09 * (1 - speed) + speed * .09 : .02 + load * .1, running ? .04 + load * .1 + speed * .1 : .03 + load * .12, 0, running ? 0 : load * .2);
+			const slip = race.kart ? .22 * (p.slide || 0) : 0, bumps = race.kart && p.v > 2 ? .34 * (p.rough || 0) : 0;
+			feelSend(pad, (running ? .02 + load * .09 * (1 - speed) + speed * .09 : .02 + load * .1) + bumps, (running ? .04 + load * .1 + speed * .1 : .03 + load * .12) + slip, 0, running ? 0 : load * .2);
 		}
 		return;
 	}
@@ -28516,9 +28518,9 @@ void main(){
 		},
 		on: true,
 		slots,
-		field() {
-			if (!qualityIndex || !touring() || !this.on) return;
-			const s = slots[view36?.i || 0] ??= make();
+		collect() {
+			const s = slots[view36?.i || 0];
+			if (!s) return;
 			if (s.fence) {
 				const w = gl.clientWaitSync(s.fence, 0, 0);
 				if (w === gl.TIMEOUT_EXPIRED) return;
@@ -28534,6 +28536,11 @@ void main(){
 				s.now = m;
 				s.live = true;
 			}
+		},
+		field() {
+			if (!qualityIndex || !touring() || !this.on) return;
+			const s = slots[view36?.i || 0] ??= make();
+			if (s.fence) return;
 			const X = Math.round(px / CELL) * CELL, Z = Math.round(pz / CELL) * CELL;
 			if (s.live && s.now.set === texStage && abs(px - s.now.x) < 10 && abs(pz - s.now.z) < 10 && abs(carY - s.now.y) < 24) return;
 			s.next.set = texStage;
@@ -28887,6 +28894,26 @@ function drawNature(depth, reflect, probeView) {
 		for (const [k, v] of c.sets) {
 			const last = k.far.length - 1, far = k.far[last];
 			if (d - 46 > far * q || level > 0 && !k.big && k.n !== "cliff" || level === 2 && k.h < 6) continue;
+			if (k.big && level && d + 46 < far * q * .86) {
+				const a = d - 46, b = d + 46;
+				let l = -1;
+				if (level < 0) {
+					let m = 0;
+					while (max(0, a) > k.far[m] * q) m++;
+					if (b <= k.far[m] * q) l = m;
+				} else if (level === 2 || a > 105 || k.far.length < 4) l = k.far.length > 3 ? 3 : 2;
+				if (l >= 0) {
+					const o = k.out[l], n = v.length;
+					if (o.n * 8 + n > o.a.length) {
+						const w = new Float32Array(max(o.a.length * 2, o.n * 8 + n));
+						w.set(o.a);
+						o.a = w;
+					}
+					o.a.set(v, o.n * 8);
+					o.n += n / 8;
+					continue;
+				}
+			}
 			for (let i = 0; i < v.length; i += 8) {
 				const x = v[i] - px, z = v[i + 2] - pz, e = hypot(x, z) / (k.big ? 1 : max(.6, v[i + 3]));
 				if (e > far * q) continue;
@@ -29212,6 +29239,7 @@ function flushPeople() {
 function caravans(depth) {
 	if (pz > 1640 && px < 2400) return void rallyFans(depth);
 	if (px > 11200) return void tokyoPeople(depth);
+	if (px > 7900 && pz > 2500) return void kartFans(depth);
 	if (px < 6900 || pz < 250) return;
 	const cam = crowd.kinds.length - 1;
 	[
@@ -29700,8 +29728,8 @@ for (let [x, z] of parkingSites) lots.push([
 const mapW = 16500, mapH = 3520;
 const mapView = (W, H) => mapZone === 7 ? [
 	Math.min(H / 1500, W / 1950),
-	RX,
-	RZ
+	RX$1,
+	RZ$1
 ] : mapZone === 6 ? [
 	H / 2050,
 	TX,
@@ -30362,17 +30390,17 @@ function touge36() {
 }
 
 // src/world/rally-roads.js
-const RX = 0, RZ = 3150, inRally = (x, z) => z > 1640 && x < 2400;
-const rlCoast = (x, z) => hypot(max(0, abs(x - RX) - 640), max(0, abs(z - RZ) - 440)) + 16 * sin((x - RX) * .009 + 1) * sin((z - RZ) * .011 + .6) - 250;
+const RX$1 = 0, RZ$1 = 3150, inRally = (x, z) => z > 1640 && x < 2400;
+const rlCoast = (x, z) => hypot(max(0, abs(x - RX$1) - 640), max(0, abs(z - RZ$1) - 440)) + 16 * sin((x - RX$1) * .009 + 1) * sin((z - RZ$1) * .011 + .6) - 250;
 const rlEase = (t) => t * t * (3 - 2 * t), RLZONE = [
 	0,
 	290,
 	372,
 	206
 ];
-const rlZone = (x, z) => hypot(max(0, abs(x - RX - RLZONE[0]) - RLZONE[2]), max(0, abs(z - RZ - RLZONE[1]) - RLZONE[3]));
+const rlZone = (x, z) => hypot(max(0, abs(x - RX$1 - RLZONE[0]) - RLZONE[2]), max(0, abs(z - RZ$1 - RLZONE[1]) - RLZONE[3]));
 function rlHill(x, z) {
-	const u = x - RX, v = z - RZ, c = -rlCoast(x, z), g = (a, b, p, q) => Math.exp(-(((u - a) / p) ** 2) - ((v - b) / q) ** 2);
+	const u = x - RX$1, v = z - RZ$1, c = -rlCoast(x, z), g = (a, b, p, q) => Math.exp(-(((u - a) / p) ** 2) - ((v - b) / q) ** 2);
 	if (c < 0) return max(-5, c * .055);
 	const m = 62 * g(420, -300, 230, 150) + 48 * g(-20, -400, 210, 120) + 58 * g(-470, -360, 190, 150) + 30 * g(640, 90, 150, 140) + 26 * g(-640, 120, 140, 130), w = sin(u * .017 + sin(v * .012)) * cos(v * .019 - u * .005), w2 = sin(u * .045 - v * .028) * cos(v * .039 + u * .011);
 	const h = rlEase(clamp((c - 14) / 150)) * (m + 8 + 7 * w + 1.6 * w2 + 3) + min(1.1, c * .05), k = 1 - rlEase(clamp(rlZone(x, z) / 62));
@@ -30419,7 +30447,7 @@ const RALLY = ribbon36([
 	[-690, 410],
 	[-640, 530],
 	[-500, 578]
-].map(([x, z]) => [RX + x, RZ + z]), 5.4, rlHill, 4, .135, false);
+].map(([x, z]) => [RX$1 + x, RZ$1 + z]), 5.4, rlHill, 4, .135, false);
 const STUNT = ribbon36([
 	[-250, 440],
 	[0, 440],
@@ -30439,7 +30467,7 @@ const STUNT = ribbon36([
 	[-320, 162],
 	[-338, 260],
 	[-335, 372]
-].map(([x, z]) => [RX + x, RZ + z]), 7.6, () => 6, 4, .1, false);
+].map(([x, z]) => [RX$1 + x, RZ$1 + z]), 7.6, () => 6, 4, .1, false);
 STUNT.h.fill(6);
 const back36 = (R, o = {}) => {
 	const f = (a) => a.slice().reverse();
@@ -30526,7 +30554,7 @@ const jumps36 = [], jumpOn = (R, i, o) => {
 	const at = (x, z) => {
 		let b = 1e9, m = 0;
 		STUNT.px.forEach((q, i) => {
-			const e = hypot(q - RX - x, STUNT.pz[i] - RZ - z);
+			const e = hypot(q - RX$1 - x, STUNT.pz[i] - RZ$1 - z);
 			if (e < b) b = e, m = i;
 		});
 		return m;
@@ -31172,7 +31200,21 @@ function f1Hill(x, z) {
 	const c = -f1Coast(x, z);
 	return clamp(c / 70) * (5 + 3 * sin(x * .013 + z * .009) + 2.4 * sin(z * .021 - x * .006)) + (c < 0 ? c * .09 : 0);
 }
+const KART_LAND = [
+	F1.x - 22,
+	F1.z + 24,
+	186,
+	116
+];
+const kartLand = (x, z) => hypot(max(0, abs(x - KART_LAND[0]) - KART_LAND[2]), max(0, abs(z - KART_LAND[1]) - KART_LAND[3]));
+const kartHill = (x, z) => .35 + (1.35 + 1.35 * sin((x - F1.x) * .031 + 1.1) * cos((z - F1.z) * .036 - .5)) * f1Ease(clamp((F1.z + 150 - z) / 46));
 function f1Ground(x, z) {
+	const off = x > F1.x - 260 && x < F1.x + 210 && z > F1.z - 140 && z < F1.z + 190 ? kartLand(x, z) : 99;
+	if (off <= 0) return kartHill(x, z);
+	const h = islandGround(x, z);
+	return off < 46 ? kartHill(x, z) + (h - kartHill(x, z)) * f1Ease(off / 46) : h;
+}
+function islandGround(x, z) {
 	if (x < F1.g.x0 || z < F1.g.z0 || x > F1.g.x0 + (F1.g.nx - 1) * F1.g.s || z > F1.g.z0 + (F1.g.nz - 1) * F1.g.s) return -4;
 	const R = f1At(x, z), h = f1Mix(F1.h, R.i, R.f), b = f1Mix(F1.bank, R.i, R.f), flat = F1.w + 1.6, u = clamp(R.u, -flat, flat), road = h + u * Math.tan(b), over = R.d - flat;
 	if (over <= 0) return road;
@@ -35090,7 +35132,7 @@ for (let j = 0; j < 10; j++) {
 
 // src/world/grand-prix-island.js
 await progress("Building the Grand Prix circuit…", 71);
-const f1Tiles = [], floods = [];
+const f1Tiles = [], floods = [], gpTools = {};
 if (walls36) walls36.dress = false;
 {
 	const N = F1.n, W = (i) => (i % N + N) % N, w = F1.w, teal = 1697490, lamp = 0xffe9c8, R1 = () => rand();
@@ -35167,7 +35209,7 @@ if (walls36) walls36.dress = false;
 		const S = 12, nx = 126, nz = 87, x0 = F1.g.x0, z0 = F1.g.z0, H = new Float32Array((nx + 1) * (nz + 1)), C = new Float32Array((nx + 1) * (nz + 1)), Q = new Float32Array((nx + 1) * (nz + 1));
 		for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
 			const x = x0 + i * S, z = z0 + j * S, q = f1At(x, z);
-			H[j * (nx + 1) + i] = f1Ground(x, z) - (q.d < f1Fence(q) + 9 ? .6 : .05);
+			H[j * (nx + 1) + i] = f1Ground(x, z) - (kartLand(x, z) < 8 ? 1.2 : q.d < f1Fence(q) + 9 ? .6 : .05);
 			Q[j * (nx + 1) + i] = clamp((q.d - f1Fence(q) - 10) / 34);
 			C[j * (nx + 1) + i] = f1Coast(x, z);
 		}
@@ -36401,6 +36443,7 @@ if (walls36) walls36.dress = false;
 		for (let n = 0; n < 4200; n++) {
 			const x = F1.x + (D() - .5) * 1420, z = F1.z + (D() - .5) * 960, c = f1Coast(x, z);
 			if (c > -14) continue;
+			if (kartLand(x, z) < 9) continue;
 			const e = f1At(x, z), d = e.d - f1Fence(e);
 			if (d < 11) continue;
 			const s = e.s / F1.len;
@@ -36422,7 +36465,1107 @@ if (walls36) walls36.dress = false;
 		}
 	} else for (let n = 0; n < 360; n++) {
 		const x = F1.x + (fract36(n * .7548777) - .5) * 1300, z = F1.z + (fract36(n * .5698403) - .5) * 880, e = f1At(x, z);
-		if (f1Coast(x, z) < -20 && e.d - f1Fence(e) > 16) trees.push([x, z]);
+		if (f1Coast(x, z) < -20 && e.d - f1Fence(e) > 16 && kartLand(x, z) > 9) trees.push([x, z]);
+	}
+	Object.assign(gpTools, {
+		put,
+		close,
+		lampAt,
+		word,
+		sideWord,
+		lathe36,
+		fan36,
+		crew36,
+		teams36,
+		crowdC
+	});
+}
+
+// src/world/kart-track.js
+const KART = {
+	w: 4.5,
+	step: 2
+};
+{
+	const P = [
+		[-60, 118],
+		[0, 118],
+		[60, 117],
+		[112, 108],
+		[134, 78],
+		[118, 48],
+		[84, 44],
+		[62, 62],
+		[34, 72],
+		[8, 56],
+		[14, 26],
+		[48, 10],
+		[92, 6],
+		[132, -6],
+		[140, -38],
+		[108, -52],
+		[62, -42],
+		[20, -28],
+		[-22, -40],
+		[-60, -68],
+		[-104, -74],
+		[-140, -50],
+		[-138, -14],
+		[-106, 0],
+		[-70, -14],
+		[-40, -2],
+		[-38, 28],
+		[-66, 44],
+		[-108, 38],
+		[-150, 34],
+		[-182, 54],
+		[-184, 92],
+		[-156, 114],
+		[-112, 118]
+	];
+	const n = P.length, cr = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t), fine = [];
+	for (let i = 0; i < n; i++) for (let j = 0; j < 40; j++) {
+		const q = [
+			-1,
+			0,
+			1,
+			2
+		].map((k) => P[(i + k + n) % n]);
+		fine.push([0, 1].map((k) => cr(q[0][k], q[1][k], q[2][k], q[3][k], j / 40)));
+	}
+	let len = 0;
+	const at = [0];
+	for (let i = 0; i < fine.length; i++) {
+		const a = fine[i], b = fine[(i + 1) % fine.length];
+		len += hypot(b[0] - a[0], b[1] - a[1]);
+		at.push(len);
+	}
+	const N = Math.round(len / KART.step), X = [], Z = [];
+	let k = 0;
+	for (let i = 0; i < N; i++) {
+		const s = i * len / N;
+		while (at[k + 1] < s) k++;
+		const u = (s - at[k]) / (at[k + 1] - at[k]), a = fine[k], b = fine[(k + 1) % fine.length];
+		X.push(F1.x + a[0] + (b[0] - a[0]) * u);
+		Z.push(F1.z + a[1] + (b[1] - a[1]) * u);
+	}
+	const W = (i) => (i % N + N) % N, smooth = (v, r, m) => {
+		for (let q = 0; q < m; q++) {
+			const o = v.slice();
+			for (let i = 0; i < N; i++) {
+				let s = 0;
+				for (let j = -r; j <= r; j++) s += o[W(i + j)];
+				v[i] = s / (2 * r + 1);
+			}
+		}
+		return v;
+	};
+	const s0 = Math.round(40 / (len / N)), px = X.map((_, i) => X[(i + s0) % N]), pz = Z.map((_, i) => Z[(i + s0) % N]);
+	Object.assign(KART, {
+		n: N,
+		len,
+		d: len / N,
+		px,
+		pz
+	});
+	KART.a = px.map((_, i) => Math.atan2(px[W(i + 1)] - px[W(i - 1)], pz[W(i - 1)] - pz[W(i + 1)]));
+	KART.nx = KART.a.map((a) => cos(a));
+	KART.nz = KART.a.map((a) => sin(a));
+	KART.k = smooth(KART.a.map((_, i) => {
+		const d = KART.a[W(i + 1)] - KART.a[W(i - 1)];
+		return Math.atan2(sin(d), cos(d)) / (2 * KART.d);
+	}), 2, 2);
+	KART.out = [-1, 1].map((s) => smooth(KART.k.map((_, i) => {
+		let far = 0;
+		for (let j = -5; j <= 12; j++) far = max(far, -s * KART.k[W(i - j)]);
+		return 3.2 + min(5.2, far * 95);
+	}), 4, 2));
+	KART.line = bestLine({
+		n: N,
+		px,
+		pz,
+		nx: KART.nx,
+		nz: KART.nz,
+		w: KART.w + .55
+	});
+	const lx = (i) => px[W(i)] + KART.nx[W(i)] * KART.line[W(i)], lz = (i) => pz[W(i)] + KART.nz[W(i)] * KART.line[W(i)];
+	const bend = smooth(px.map((_, i) => {
+		const a = [lx(i - 3), lz(i - 3)], b = [lx(i), lz(i)], c = [lx(i + 3), lz(i + 3)], A = hypot(b[0] - c[0], b[1] - c[1]), B = hypot(a[0] - c[0], a[1] - c[1]), C = hypot(a[0] - b[0], a[1] - b[1]);
+		return 2 * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / (A * B * C + 1e-9);
+	}), 1, 1);
+	KART.bend = bend;
+	KART.pace = bend.map((k) => min(31, Math.sqrt(16.4 / max(.002, abs(k)))));
+	for (let r = 0; r < 2; r++) {
+		for (let i = 2 * N - 1; i >= 0; i--) KART.pace[i % N] = min(KART.pace[i % N], Math.sqrt(KART.pace[(i + 1) % N] ** 2 + 2 * 11.5 * KART.d));
+	}
+	KART.wrap = W;
+}
+function kartAt(x, z, i, o = {}) {
+	const N = KART.n;
+	let m = i, b = 1e12;
+	for (let q = i - 9; q <= i + 9; q++) {
+		const w = (q + 2 * N) % N, e = (KART.px[w] - x) ** 2 + (KART.pz[w] - z) ** 2;
+		if (e < b) {
+			b = e;
+			m = w;
+		}
+	}
+	const f = ((x - KART.px[m]) * sin(KART.a[m]) - (z - KART.pz[m]) * cos(KART.a[m])) / KART.d;
+	o.i = m;
+	o.s = (m + clamp(f, -1, 1)) * KART.d;
+	o.u = (x - KART.px[m]) * KART.nx[m] + (z - KART.pz[m]) * KART.nz[m];
+	o.a = KART.a[m];
+	return o;
+}
+function kartPlace(s, u = 0) {
+	const N = KART.n, q = (s / KART.d % N + N) % N, i = Math.floor(q), f = q - i, j = (i + 1) % N, m = (v) => v[i] + (v[j] - v[i]) * f;
+	return [
+		m(KART.px) + KART.nx[i] * u,
+		m(KART.pz) + KART.nz[i] * u,
+		KART.a[i]
+	];
+}
+await progress("Building the kart track…", 72);
+const kartGates = [];
+{
+	const N = KART.n, W = KART.wrap, w = KART.w, { put, close, lampAt, word, lathe36, fan36, crew36, teams36, crowdC } = gpTools, sideWord = compact ? () => {} : gpTools.sideWord, G = f1Ground, R = (n) => fract36(n * .6180339 + .17);
+	const at = (i, u, y = 0) => {
+		const k = W(i), x = KART.px[k] + KART.nx[k] * u, z = KART.pz[k] + KART.nz[k] * u;
+		return [
+			x,
+			G(x, z) + y,
+			z
+		];
+	};
+	const beside = (i, u, fn, turn = 0, y = 0) => {
+		const p = at(i, u, y);
+		put(p[0], p[1], p[2], KART.a[W(i)] + turn, fn);
+	};
+	const span = (fn, k = 30) => {
+		for (let b = 0; b < N; b += k) {
+			for (let i = b; i < min(N, b + k); i++) fn(i);
+			close();
+		}
+	};
+	const near = (x, z) => {
+		let b = 1e9, m = 0;
+		for (let i = 0; i < N; i += 2) {
+			const e = (KART.px[i] - x) ** 2 + (KART.pz[i] - z) ** 2;
+			if (e < b) {
+				b = e;
+				m = i;
+			}
+		}
+		return [Math.sqrt(b), m];
+	};
+	let padY = 0;
+	for (let x = -52; x <= 52; x += 4) for (let z = -13; z <= 6; z += 3) padY = max(padY, G(F1.x - 24 + x, F1.z + 137.5 + z) + .03);
+	KART.pad = padY;
+	{
+		const S = compact ? 8 : 5, [cx, cz, hw, hd] = KART_LAND, m = 12, x0 = cx - hw - m, z0 = cz - hd - m, nx = Math.round(2 * (hw + m) / S), nz = Math.round(2 * (hd + m) / S), V = (i, j) => {
+			const x = x0 + i * S, z = z0 + j * S, e = max(abs(x - cx) - hw, abs(z - cz) - hd);
+			return [
+				x,
+				G(x, z) - (e > 7 ? .5 * (e - 7) : 0) - .03,
+				z
+			];
+		}, nr = (i, j) => {
+			const x = x0 + i * S, z = z0 + j * S, n = unit([
+				G(x - 2, z) - G(x + 2, z),
+				4,
+				G(x, z - 2) - G(x, z + 2)
+			]);
+			if (!compact) {
+				const e = max(abs(x - cx) - hw, abs(z - cz) - hd), [d] = near(x, z);
+				n[1] = max(clamp((e + 16) / 18), .75 * clamp((d - 22) / 16));
+			}
+			return n;
+		}, kind = compact ? 40 : 92, keep = (f) => {
+			const m = new Map();
+			return (i, j) => {
+				const k = i * 999 + j;
+				let v = m.get(k);
+				if (!v) m.set(k, v = f(i, j));
+				return v;
+			};
+		}, VV = keep(V), NN = keep(nr);
+		for (let b = 0; b < nz; b += 20) for (let a = 0; a < nx; a += 20) {
+			for (let j = b; j < min(nz, b + 20); j++) for (let i = a; i < min(nx, a + 20); i++) {
+				const A = VV(i, j), B = VV(i + 1, j), C = VV(i + 1, j + 1), D = VV(i, j + 1), n = [
+					NN(i, j),
+					NN(i + 1, j),
+					NN(i + 1, j + 1),
+					NN(i, j + 1)
+				];
+				tri(A, B, C, 3104563, kind, [
+					n[0],
+					n[1],
+					n[2]
+				]);
+				tri(A, C, D, 3104563, kind, [
+					n[0],
+					n[2],
+					n[3]
+				]);
+			}
+			close();
+		}
+	}
+	span((i) => {
+		const j = i + 1, s0 = i * KART.d, s1 = j * KART.d, n = (u, s) => [
+			u + 100,
+			s,
+			1e3
+		], strip = (u0, u1, y, c, k, v0 = u0, v1 = u1) => quad$1(at(j, v0, y), at(j, v1, y), at(i, u1, y), at(i, u0, y), c, k);
+		for (let q = 0; q < 6; q++) {
+			const u0 = -w + q * w / 3, u1 = u0 + w / 3, A = at(j, u0, .02), B = at(j, u1, .02), C = at(i, u1, .02), D = at(i, u0, .02);
+			tri(A, B, C, 0, 15, [
+				n(u0, s1),
+				n(u1, s1),
+				n(u1, s0)
+			]);
+			tri(A, C, D, 0, 15, [
+				n(u0, s1),
+				n(u1, s0),
+				n(u0, s0)
+			]);
+		}
+		const l = KART.line[i], m = KART.line[W(j)], hard = max(0, 1 - KART.pace[i] / 31);
+		if (!compact) for (const e of [-.62, .62]) strip(l + e - .2, l + e + .2, .026, hard > .25 ? 3816253 : 4276804, 88, m + e - .2, m + e + .2);
+		for (const s of [-1, 1]) {
+			const k = KART.k[i] * s, q = s < 0 ? 0 : 1, f = w + KART.out[q][i], g = w + KART.out[q][W(j)], e = (a, b) => s < 0 ? [-b, -a] : [a, b];
+			strip(...e(w - .24, w - .1), .028, 0xf2f2ee, compact ? 35 : 88);
+			let wide = 0;
+			for (let r = 2; r < 16; r++) wide = max(wide, -s * KART.k[W(i - r)]);
+			if (k > .022 || wide > .034 && -k < .05) {
+				const c = (i >> 0) % 2 ? 0xdc2a20 : 0xf4f4f0, p = [
+					at(i, s * w, .025),
+					at(j, s * w, .025),
+					at(j, s * (w + .55), .085),
+					at(i, s * (w + .55), .085),
+					at(j, s * (w + 1.05), .02),
+					at(i, s * (w + 1.05), .02)
+				];
+				quad$1(p[0], p[1], p[2], p[3], c, 35);
+				quad$1(p[3], p[2], p[4], p[5], c, 35);
+			}
+			if (-k > .02 && !compact) {
+				const a = w + 1.25, b = min(f, g) - 1.1;
+				if (b > a + .8) strip(...e(a, a + (b - a) * .5), .022, 1802118, 88), strip(...e(a + (b - a) * .5, b), .022, 0xe9ece9, 88);
+			}
+		}
+	});
+	span((i) => {
+		for (const s of [-1, 1]) {
+			const q = s < 0 ? 0 : 1, f = w + KART.out[q][i], g = w + KART.out[q][W(i + 1)], a = at(i, s * f), b = at(i + 1, s * g), out = -s * KART.k[W(i - 5)], c = ((i >> 1) + q) % 2 ? 0xd8262c : 0xf1f1ec;
+			const len = hypot(b[0] - a[0], b[2] - a[2]), yaw = Math.atan2(b[0] - a[0], a[2] - b[2]);
+			if (compact || out < .03) put((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, yaw, () => {
+				const o = s * .05, h = .62;
+				for (const [x0, y0, x1, y1, sh] of [
+					[
+						-.26,
+						0,
+						-.24,
+						.34
+					],
+					[
+						-.24,
+						.34,
+						-.15,
+						h
+					],
+					[
+						-.15,
+						h,
+						.15,
+						h
+					],
+					[
+						.15,
+						h,
+						.24,
+						.34
+					],
+					[
+						.24,
+						.34,
+						.26,
+						0
+					]
+				]) quad$1([
+					o + x0,
+					y0,
+					-len / 2 + .02
+				], [
+					o + x0,
+					y0,
+					len / 2 - .02
+				], [
+					o + x1,
+					y1,
+					len / 2 - .02
+				], [
+					o + x1,
+					y1,
+					-len / 2 + .02
+				], c, 71);
+				if (!compact) {
+					for (const e of [-1, 1]) quad$1([
+						o - .24,
+						0,
+						e * (len / 2 - .02)
+					], [
+						o + .24,
+						0,
+						e * (len / 2 - .02)
+					], [
+						o + .15,
+						h,
+						e * (len / 2 - .02)
+					], [
+						o - .15,
+						h,
+						e * (len / 2 - .02)
+					], c, 71);
+					box$1(o, .17, 0, .54, .09, len * .5, 1711135, 35);
+				}
+			});
+			else {
+				const m = 3;
+				for (let t = 0; t < m; t++) for (let r = 0; r < 2; r++) {
+					const u = (t + .5 * (r % 2) + .25) / m, x = a[0] + (b[0] - a[0]) * u + KART.nx[i] * s * r * .58, z = a[2] + (b[2] - a[2]) * u + KART.nz[i] * s * r * .58, y = a[1] + (b[1] - a[1]) * u, top = (i * m + t >> 2) % 2 ? 0xd8262c : 0xf1f1ec, bl = 1513498;
+					lathe36(x, y, z, r ? [
+						[
+							.24,
+							.33,
+							bl
+						],
+						[
+							.505,
+							.33,
+							top
+						],
+						[
+							.766,
+							.33,
+							top
+						],
+						[
+							.767,
+							0,
+							bl
+						]
+					] : [
+						[
+							0,
+							.31,
+							bl
+						],
+						[
+							.21,
+							.33,
+							bl
+						],
+						[
+							.255,
+							.28,
+							bl
+						],
+						[
+							.3,
+							.33,
+							bl
+						],
+						[
+							.46,
+							.33,
+							bl
+						],
+						[
+							.505,
+							.28,
+							top
+						],
+						[
+							.55,
+							.33,
+							top
+						],
+						[
+							.766,
+							.31,
+							top
+						],
+						[
+							.767,
+							.16,
+							bl
+						],
+						[
+							.7,
+							0,
+							bl
+						]
+					], r ? 6 : 8);
+				}
+			}
+		}
+	}, 22);
+	const names = [
+		"AURA WORLD",
+		"NITRO X",
+		"VOLTA",
+		"PACIFIC TYRES"
+	];
+	span((i) => {
+		if (compact) return;
+		for (const s of [-1, 1]) {
+			const q = s < 0 ? 0 : 1, o = (i) => w + KART.out[q][W(i)] + 1.55, near = s > 0 && (i > N - 46 || i < 34);
+			if (near) continue;
+			const a = at(i, s * o(i)), b = at(i + 1, s * o(i + 1));
+			for (const y of [.95, 1.55]) rod([
+				a[0],
+				a[1] + y,
+				a[2]
+			], [
+				b[0],
+				b[1] + y,
+				b[2]
+			], .02, 0xb9c1c4, 3, 4);
+			if (i % 2 === 0) rod([
+				a[0],
+				a[1] - .1,
+				a[2]
+			], [
+				a[0],
+				a[1] + 1.6,
+				a[2]
+			], .03, 8226700, 3, 5);
+			if (i % 22 === (s < 0 ? 5 : 16) && i < N - 5) {
+				const e = at(i + 3, s * o(i + 3)), m = [
+					(a[0] + e[0]) / 2,
+					(a[1] + e[1]) / 2,
+					(a[2] + e[2]) / 2
+				], L = hypot(e[0] - a[0], e[2] - a[2]) - .1, v = (i / 22 | 0) + q;
+				put(...m, Math.atan2(e[0] - a[0], a[2] - e[2]), () => {
+					box$1(-s * .05, 1.2, 0, .05, .86, L, [
+						1200286,
+						1382428,
+						888708,
+						0xc8202b
+					][v % 4], 35);
+					sideWord(names[v % 4], -s * .09, 1.2, 0, .072, 0xffffff, s);
+				});
+			}
+		}
+	}, 60);
+	{
+		const quadAt = (u0, u1, s0, s1, c, y = .03) => {
+			const p = (u, s) => {
+				const [x, z] = kartPlace(s, u);
+				return [
+					x,
+					G(x, z) + y,
+					z
+				];
+			};
+			quad$1(p(u0, s0), p(u1, s0), p(u1, s1), p(u0, s1), c, compact ? 35 : 88);
+		};
+		for (let c = 0; c < 18; c++) for (let r = 0; r < 3; r++) quadAt(-w + c * .5, -w + (c + 1) * .5, r * .5 - .75, (r + 1) * .5 - .75, (c + r) % 2 ? 1382170 : 0xf4f4f0, .034);
+		for (let q = 0; q < 8; q++) {
+			const s = -5 - q * 4.5, u = q % 2 ? 1.9 : -1.9;
+			quadAt(u - .95, u + .95, s + 1.3, s + 1.42, 0xf4f4f0);
+			for (const e of [-1, 1]) quadAt(u + e * .95 - .05, u + e * .95 + .05, s - .4, s + 1.42, 0xf4f4f0);
+		}
+		beside(0, 0, () => {
+			const o = w + KART.out[1][0] + 1;
+			for (const s of [-1, 1]) {
+				for (const a of [-.35, .35]) for (const b of [-.35, .35]) rod([
+					s * o + a,
+					0,
+					b
+				], [
+					s * o + a,
+					6.4,
+					b
+				], .05, 0xd9dee0, 3, 6);
+				for (let y = .4; y < 6.2; y += .8) for (const b of [-.35, .35]) rod([
+					s * o - .35,
+					y,
+					b
+				], [
+					s * o + .35,
+					y + .7,
+					b
+				], .026, 0xd9dee0, 3, 4);
+				box$1(s * o, .12, 0, 1.3, .24, 1.3, 2369838, 35);
+			}
+			box$1(0, 6.2, 0, o * 2 + 1.2, 1.5, .7, 1252645, 35);
+			box$1(0, 7, 0, o * 2 + 1.5, .14, .95, 1697490, 56);
+			box$1(0, 5.4, 0, o * 2 + 1.5, .1, .95, 0xd2fc42, 56);
+			word("KART ARENA", 0, 6.2, .4, .21, 0xffffff);
+			word("KART ARENA", 0, 6.2, -.4, .21, 0xffffff, true);
+		});
+		kartGates.push(kartPlace(0));
+		close();
+	}
+	{
+		const i = Math.round(.335 * N);
+		let b = i;
+		for (let q = i - 20; q < i + 30; q++) if (abs(KART.k[W(q)]) < abs(KART.k[W(b)])) b = q;
+		beside(b, 0, () => {
+			const o = w + 6.6, h = 4.7;
+			for (const s of [-1, 1]) {
+				for (const z of [-.95, .95]) rod([
+					s * o,
+					0,
+					z
+				], [
+					s * o,
+					h,
+					z
+				], .12, 0xe4e8e9, 3, 8);
+				for (let k = 0; k < 16; k++) {
+					const y = h * (1 - k / 16), z = 1.3 + k * .44;
+					box$1(s * o, y - .09, z, 1.9, .1, .46, 0x9aa2a6, 35);
+				}
+				for (const e of [-1, 1]) {
+					rod([
+						s * o + e * .95,
+						h + 1,
+						1.1
+					], [
+						s * o + e * .95,
+						1,
+						8.1
+					], .035, 0xd2fc42, 35, 5);
+					rod([
+						s * o + e * .95,
+						h - .2,
+						1.1
+					], [
+						s * o + e * .95,
+						-.1,
+						8.1
+					], .07, 0xc9d0d3, 3, 5);
+				}
+			}
+			box$1(0, h - .1, 0, o * 2 + 2, .2, 2.2, 0x9aa2a6, 35);
+			for (const z of [-1.05, 1.05]) {
+				for (let x = -o; x <= o; x += 1.15) rod([
+					x,
+					h,
+					z
+				], [
+					x,
+					h + 1.08,
+					z
+				], .025, 0xd9dee0, 3, 4);
+				rod([
+					-o - 1,
+					h + 1.1,
+					z
+				], [
+					o + 1,
+					h + 1.1,
+					z
+				], .04, 0xd9dee0, 3, 5);
+				box$1(0, h + .52, z * 1.04, 13, .86, .05, z > 0 ? 1200286 : 1382428, 35);
+			}
+			word("AURA WORLD KARTING", 0, h + .52, 1.13, .115, 0xffffff);
+			word("AURA WORLD KARTING", 0, h + .52, -1.13, .115, 0xffffff, true);
+			for (let k = 0; k < 5; k++) {
+				const v = R(k * 7 + 3);
+				fan36(-5 + k * 2.3 + v, h + .86, .45 - v * .8, crowdC[k % 8], v);
+				if (!compact) for (const e of [-.08, .08]) rod([
+					-5 + k * 2.3 + v + e,
+					h,
+					.45 - v * .8
+				], [
+					-5 + k * 2.3 + v + e,
+					h + .9,
+					.45 - v * .8
+				], .07, 2303789, 35, 6);
+			}
+		});
+		close();
+	}
+	const stand = (i, u, len, rows, roof = true) => {
+		const p = at(i, u);
+		put(p[0], p[1] - .2, p[2], KART.a[W(i)], () => {
+			const D = u > 0 ? 1 : -1, teal = 1697490;
+			for (let r = 0; r < rows; r++) {
+				const x = D * r * 1.15, y = .9 + r * .55;
+				box$1(x, y / 2, 0, 1.15, y, len, 0x9aa0a3, 35);
+				box$1(x + D * .34, y + .22, 0, .08, .4, len - .6, r % 2 ? 0xe9edee : 888708, 35);
+				for (let k = 0; k < len / .84 - 1; k++) {
+					const v = R(k * 3.1 + r * 41.7 + i);
+					if (v < .3 || abs(k * .84 % 11 - .4) < .75) continue;
+					const z = -len / 2 + .7 + k * .84, c = crowdC[Math.floor(v * 97) % 8];
+					if (compact) {
+						box$1(x, y + .36, z, .34, .62, .42, c, 35);
+						box$1(x, y + .8, z, .2, .25, .21, 0xa8754f, 35);
+					} else fan36(x - D * .02, y + .02 + (v * 613 % 1 < .15 ? .26 : 0), z, c, v);
+				}
+			}
+			const top = .9 + rows * .55, bx = D * (rows * 1.15 - .3);
+			box$1(bx + D * .3, (top + 1) / 2, 0, .25, top + 1, len + .4, 2372413, 35);
+			for (const h of [1.4, 1.75]) rod([
+				-D * .75,
+				h,
+				-len / 2
+			], [
+				-D * .75,
+				h,
+				len / 2
+			], .03, 0xd9dee0, 3, 5);
+			for (let z = -len / 2; z <= len / 2; z += 2.4) rod([
+				-D * .75,
+				.1,
+				z
+			], [
+				-D * .75,
+				1.75,
+				z
+			], .025, 0xd9dee0, 3, 4);
+			if (roof) {
+				const a = [bx + D * 1, top + 3.6], b = [-D * 1.8, top + 4.5];
+				quad$1([
+					a[0],
+					a[1],
+					-len / 2 - .6
+				], [
+					b[0],
+					b[1],
+					-len / 2 - .6
+				], [
+					b[0],
+					b[1],
+					len / 2 + .6
+				], [
+					a[0],
+					a[1],
+					len / 2 + .6
+				], 0xeef2f3, 35);
+				box$1(b[0], b[1], 0, .2, .3, len + 1.2, teal, 56);
+				for (let z = -len / 2 + 1; z < len / 2; z += 6.2) {
+					rod([
+						bx + D * .3,
+						0,
+						z
+					], [
+						bx + D * .3,
+						a[1] + .1,
+						z
+					], .1, 0xdfe5e7, 3, 7);
+					rod([
+						bx + D * .3,
+						a[1] - .7,
+						z
+					], [
+						b[0] + D * .4,
+						b[1] - .12,
+						z
+					], .06, 0xdfe5e7, 3, 5);
+					rod([
+						bx + D * .3,
+						a[1] - .05,
+						z
+					], [
+						b[0] + D * .2,
+						b[1] - .08,
+						z
+					], .07, 0xdfe5e7, 3, 5);
+				}
+				for (let j = 0, m = max(2, Math.round(len / 16)); j < m; j++) {
+					const z = -len / 2 + len * (j + .5) / m;
+					box$1(-D * .82, .55, z, .08, .85, len / m - .3, [
+						1382428,
+						888708,
+						1200286
+					][j % 3], 35);
+					sideWord(names[(j + rows) % 4], -D * .88, .55, z, .085, 0xffffff, D);
+				}
+			}
+		});
+		const q = at(i, u + (u > 0 ? 3 : -3));
+		lampAt(q[0], q[1] + 6.5, q[2], 2.4, 0xfff2dc);
+		close();
+	};
+	stand(16, -(w + KART.out[0][16] + 3.4), 44, 7);
+	stand(N - 22, -(w + KART.out[0][N - 22] + 3.4), 36, 7);
+	stand(Math.round(.17 * N), w + KART.out[1][Math.round(.17 * N)] + 4, 22, 5, false);
+	{
+		const X = F1.x - 24, Z = F1.z + 137.5, y = padY;
+		put(X, y, Z, 0, () => {
+			const L = 74, teal = 1697490, wht = 0xf0f3f4;
+			box$1(0, .02, -6.8, L + 22, .06, 7.6, 3817285, compact ? 41 : 36);
+			box$1(0, .05, .5, L, .12, 7, 0x9aa1a5, 71);
+			box$1(0, 3, 4.1, L, 6, .3, wht, 35);
+			box$1(0, 3.25, .2, L + 1, .28, 8.2, wht, 35);
+			box$1(0, 3.05, -3.75, L, .7, .3, 1779248, 35);
+			box$1(0, 2.66, -3.8, L, .07, .1, teal, 56);
+			for (let i = 0; i <= 10; i++) box$1(-L / 2 + i * L / 10, 1.6, .3, .3, 3.2, 7.4, 0xdfe4e6, 35);
+			for (let i = 0; i < 10; i++) {
+				const x = -L / 2 + (i + .5) * L / 10, c = teams36[i % 11];
+				box$1(x, 3.05, -3.94, L / 10 - 1, .5, .05, c, 35);
+				word(String(i + 1), x, 3.05, -3.98, .062, 0xffffff, true);
+				box$1(x, 3.08, .4, .3, .06, 5.6, 0xfff9ee, 5);
+				if (!compact) {
+					box$1(x, 1.6, 3.9, L / 10 - .6, 2.8, .08, c, 35);
+					box$1(x - 2.6, .62, 3.2, 1.5, 1, .7, 2764339, 35);
+					box$1(x - 2.6, 1.14, 3.2, 1.56, .05, .76, 0xc9ced1, 3);
+					for (let q = 0; q < 2; q++) lathe36(x + 2.4 + q * .55, .11, 3.1 - q * .2, [
+						[
+							0,
+							.2,
+							1513498
+						],
+						[
+							.05,
+							.25,
+							1513498
+						],
+						[
+							.2,
+							.25,
+							1513498
+						],
+						[
+							.25,
+							.2,
+							1513498
+						],
+						[
+							.3,
+							.25,
+							1513498
+						],
+						[
+							.46,
+							.25,
+							1513498
+						],
+						[
+							.5,
+							.2,
+							1513498
+						],
+						[
+							.5,
+							0,
+							1513498
+						]
+					], 9);
+					if (i % 3 !== 1) crew36(x - 1.4 + R(i) * 2.6, -4.6 - R(i + 4) * 1.2, c, R(i + 9));
+				}
+			}
+			box$1(8, 5, 1.4, L - 22, 3.2, 5.2, 4157324, compact ? 8 : 35);
+			box$1(8, 5, -1.24, L - 22.4, 2.7, .08, 2572623, 2);
+			for (let x = 8 - (L - 22) / 2; x <= 8 + (L - 22) / 2; x += 2.6) box$1(x, 5, -1.32, .1, 3, .12, 0xe3e7e8, 3);
+			box$1(8, 6.75, -.2, L - 17, .32, 9.6, wht, 35);
+			box$1(8, 6.62, -4.95, L - 17, .1, .12, teal, 56);
+			for (let x = -L / 2 + .3; x <= L / 2; x += 1.9) rod([
+				x,
+				3.4,
+				-3.75
+			], [
+				x,
+				4.4,
+				-3.75
+			], .025, 0xd9dee0, 3, 4);
+			rod([
+				-L / 2,
+				4.42,
+				-3.75
+			], [
+				L / 2,
+				4.42,
+				-3.75
+			], .045, 0xd9dee0, 3, 6);
+			box$1(0, 3.95, -3.75, L, .7, .03, 4285039, 2);
+			for (let x = 8 - (L - 22) / 2; x <= 8 + (L - 22) / 2; x += 8.6) rod([
+				x,
+				3.4,
+				-4.2
+			], [
+				x,
+				6.6,
+				-4.6
+			], .07, 0xd9dee0, 3, 6);
+			for (let k = 0; k < 3; k++) {
+				const x = -L / 2 + 4 + k * 4.6, c = [
+					0xd8262c,
+					0xf4f2ea,
+					888708
+				][k];
+				rod([
+					x,
+					3.4,
+					1
+				], [
+					x,
+					5.9,
+					1
+				], .03, 0xd9dee0, 3, 5);
+				lathe36(x, 5.5, 1, [[
+					0,
+					1.5,
+					c
+				], [
+					.5,
+					.05,
+					c
+				]], 10, 77);
+				lathe36(x, 3.4, 1, [
+					[
+						.7,
+						.55,
+						0xf4f4f0
+					],
+					[
+						.74,
+						.55,
+						0xf4f4f0
+					],
+					[
+						.75,
+						0,
+						0xf4f4f0
+					]
+				], 10);
+			}
+			if (!compact) for (let i = 0; i < 26; i++) {
+				const v = R(i * 5 + 2), x = -L / 2 + 2 + i * 2.8 + v;
+				if (v < .3) continue;
+				lathe36(x, 3.4, -3.2 + v * .4, [
+					[
+						0,
+						.12,
+						2303789
+					],
+					[
+						.8,
+						.15,
+						2303789
+					],
+					[
+						.82,
+						.1,
+						2303789
+					]
+				], 6);
+				fan36(x, 4.16, -3.2 + v * .4, [
+					0xf2f2ee,
+					2765112,
+					3561853,
+					9251637,
+					0xd8c9a8
+				][Math.floor(v * 83) % 5], v);
+			}
+			box$1(8, 8.1, -1.5, 26, 1.9, .4, 1055266, 35);
+			word("AURA WORLD KARTING", 8, 8.1, -1.76, .24, 0xffffff, true);
+			for (const s of [
+				-10,
+				0,
+				10
+			]) rod([
+				8 + s,
+				6.8,
+				-1
+			], [
+				8 + s,
+				7.6,
+				-1.4
+			], .07, 5858668, 35, 5);
+			for (let i = 0; i < 9; i++) {
+				const x = -L / 2 - 6 + i * 11;
+				rod([
+					x,
+					0,
+					-10.9
+				], [
+					x,
+					6.6,
+					-10.9
+				], .05, 0xe3e7e9, 3, 6);
+				box$1(x + .8, 5.9, -10.9, 1.5, .95, .03, teams36[i * 3 % 11], 77);
+			}
+		});
+		for (let i = 0; i < 7; i++) lampAt(X - 32 + i * 10.6, y + 2.7, Z - 1, 1.2, 0xfff0d8);
+		close();
+		for (let i = 0; i < 6; i++) {
+			const x = X - 60 - i % 2 * 8 + (i >> 1) * 4 + (i > 2 ? 136 : 0), z = F1.z + 131 + i % 3 * 7, g = G(x, z);
+			put(x, g, z, .1 * i, () => {
+				const c = [
+					0xf4f2ea,
+					0xd8262c,
+					0xf4f2ea,
+					888708
+				][i % 4];
+				lathe36(0, 0, 0, [
+					[
+						2.3,
+						2.6,
+						c
+					],
+					[
+						2.35,
+						2.4,
+						c
+					],
+					[
+						3.3,
+						.9,
+						c
+					],
+					[
+						4.3,
+						.05,
+						c
+					]
+				], 8, 77);
+				for (const a of [-1.7, 1.7]) for (const b of [-1.7, 1.7]) rod([
+					a,
+					0,
+					b
+				], [
+					a,
+					2.4,
+					b
+				], .05, 0xc9d0d3, 3, 5);
+				box$1(0, .45, .2, 2.6, .9, .8, 0xdfe4e6, 35);
+				box$1(0, .92, .2, 2.8, .06, 1, teams36[i], 35);
+			});
+		}
+		close();
+	}
+	{
+		let q = 0;
+		for (let i = 8; i < N; i += 26) {
+			const s = q++ % 2 ? 1 : -1, k = s < 0 ? 0 : 1, u = s * (w + KART.out[k][i] + 2.6), d = near(...[at(i, u)[0], at(i, u)[2]]);
+			if (d[0] < w + 3.4) continue;
+			beside(i, u, () => {
+				rod([
+					0,
+					0,
+					0
+				], [
+					0,
+					9.2,
+					0
+				], .11, 5858668, 35, 7, .07);
+				rod([
+					0,
+					9.1,
+					0
+				], [
+					-s * 1.9,
+					9.6,
+					0
+				], .06, 5858668, 35, 5);
+				box$1(-s * 2, 9.6, 0, .5, .16, 1.7, 1778730, 35);
+				box$1(-s * 2, 9.5, 0, .42, .07, 1.55, 0xfff3dd, 5);
+			});
+			const p = at(i, u - s * 2.4);
+			lampAt(p[0], min(p[1] + 8.8, 11.8), p[2], 2.2);
+			const h = at(i, s * w * .3);
+			floods.push([
+				h[0],
+				h[1] + 8,
+				h[2],
+				14,
+				2,
+				1.9,
+				1.72
+			]);
+			if (q % 6 === 0) close();
+		}
+		close();
+	}
+	{
+		let q = 0;
+		for (let i = 0; i < N; i++) {
+			if (KART.pace[i] > 17 || KART.pace[W(i - 1)] <= 17) continue;
+			const s = KART.bend[W(i + 6)] > 0 ? -1 : 1, k = s < 0 ? 0 : 1;
+			for (const m of [2, 1]) {
+				const j = W(i - 8 - m * 8), u = s * (w + KART.out[k][j] - .75);
+				beside(j, u, () => {
+					rod([
+						0,
+						0,
+						0
+					], [
+						0,
+						.9,
+						0
+					], .04, 5858668, 35, 5);
+					box$1(0, 1.15, 0, .95, .62, .07, 0xf4f4f0, 35);
+					for (let e = 0; e < m; e++) box$1(-.16 * (m - 1) + e * .34, 1.15, .05, .16, .5, .02, 0xd8262c, 35);
+				});
+			}
+			const u = s * (w + KART.out[k][i] + 2.6);
+			if (near(at(i, u)[0], at(i, u)[2])[0] > w + 3) beside(i, u, () => {
+				box$1(0, .35, 0, 1.6, .7, 1.6, 2765112, 35);
+				if (!compact) {
+					crew36(0, .05, 0xf08a1c, R(q));
+					rod([
+						.3,
+						1.6,
+						0
+					], [
+						1.1,
+						2.7,
+						.1
+					], .02, 0xe3e7e9, 3, 4);
+					box$1(1.35, 2.5, .1, .6, .45, .02, 0xf0c420, 77);
+				}
+				for (const a of [-.75, .75]) for (const b of [-.75, .75]) rod([
+					a,
+					.7,
+					b
+				], [
+					a,
+					2.9,
+					b
+				], .035, 0xd9dee0, 3, 5);
+				box$1(0, 2.95, 0, 1.9, .08, 1.9, 0xf08a1c, 35);
+			}, 0);
+			q++;
+		}
+		close();
+	}
+	{
+		let n = 0, q = 9137;
+		const D = () => {
+			q = q * 1664525 + 0x3c6ef35f >>> 0;
+			return q / 4294967296;
+		}, [cx, cz, hw, hd] = KART_LAND, taken = (x, z) => x > F1.x - 92 && x < F1.x + 64 && z > F1.z + 124 || z > F1.z + 126 && x > F1.x - 110 && x < F1.x + 96;
+		for (let t = 0; t < (compact ? 260 : 1500); t++) {
+			const x = cx + (D() - .5) * 2 * (hw + 6), z = cz + (D() - .5) * 2 * (hd + 4), v = D(), e = D(), [d, i] = near(x, z), side = (x - KART.px[i]) * KART.nx[i] + (z - KART.pz[i]) * KART.nz[i] < 0 ? 0 : 1, gap = d - w - KART.out[side][i];
+			if (taken(x, z) || gap < 3.2) continue;
+			const st = i < 42 || i > N - 46;
+			if (st && side === 0 && gap < 15) continue;
+			if (compact) {
+				if (gap > 7 && v < .5) trees.push([x, z]);
+				continue;
+			}
+			if (gap < 6.5) {
+				plant(v < .55 ? "bush" : v < .8 ? "shrub" : "grassTuft", x, z, .7 + e * .5);
+				continue;
+			}
+			if (sin(x * .05) + sin(z * .06 + x * .02) < -.5 && v > .2) continue;
+			plant(v < .42 ? "street" : v < .66 ? "shade" : v < .72 ? "cocoPalm" : v < .86 ? "shrub" : "bush", x, z, .6 + e * .55);
+			n++;
+		}
+	}
+}
+function kartFans(depth) {
+	const x0 = F1.x - 24, z0 = F1.z + 137.5;
+	if (hypot(px - x0, pz - z0) > (depth ? 70 : 260)) return;
+	for (let i = 0; i < 16; i++) {
+		const x = x0 - 34 + i * 4.6 + 1.6 * sin(i * 2.3), z = z0 - 5.6 - 1.6 * fract36(i * .37), a = i % 3 ? PI * fract36(i * .71) * 2 : 0;
+		person(castFor(x, i), x - px, KART.pad + .05 - carY, z - pz, a, -1, 1, i * .31);
 	}
 }
 
@@ -38140,7 +39283,7 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 		c
 	]), lite = compact, G = (x, z) => rlGround(x, z);
 	{
-		const S = lite ? 8 : 5, x0 = RX - 1e3, z0 = RZ - 800, nx = Math.round(2e3 / S), nz = Math.round(1600 / S), M = nx + 1, H = new Float32Array(M * (nz + 1)), C = new Float32Array(M * (nz + 1)), E = new Float32Array(M * (nz + 1));
+		const S = lite ? 8 : 5, x0 = RX$1 - 1e3, z0 = RZ$1 - 800, nx = Math.round(2e3 / S), nz = Math.round(1600 / S), M = nx + 1, H = new Float32Array(M * (nz + 1)), C = new Float32Array(M * (nz + 1)), E = new Float32Array(M * (nz + 1));
 		for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
 			const x = x0 + i * S, z = z0 + j * S, k = j * M + i;
 			E[k] = rlCoast(x, z);
@@ -38442,7 +39585,7 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 	const si = (x, z) => {
 		let b = 1e9, m = 0;
 		STUNT.px.forEach((q, i) => {
-			const e = hypot(q - RX - x, STUNT.pz[i] - RZ - z);
+			const e = hypot(q - RX$1 - x, STUNT.pz[i] - RZ$1 - z);
 			if (e < b) b = e, m = i;
 		});
 		return m;
@@ -38509,7 +39652,7 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 	}
 	close();
 	{
-		const [ax, az] = [RX + 210, RZ + 262];
+		const [ax, az] = [RX$1 + 210, RZ$1 + 262];
 		for (const [x, z, a, n] of [
 			[
 				ax - 20,
@@ -38524,20 +39667,20 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 				3
 			],
 			[
-				RX - 215,
-				RZ + 345,
+				RX$1 - 215,
+				RZ$1 + 345,
 				1.2,
 				2
 			],
 			[
-				RX - 190,
-				RZ + 205,
+				RX$1 - 190,
+				RZ$1 + 205,
 				.2,
 				3
 			],
 			[
-				RX + 40,
-				RZ + 262,
+				RX$1 + 40,
+				RZ$1 + 262,
 				1.5,
 				2
 			]
@@ -38554,7 +39697,7 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 				abs(sin(a)) * 2.4 + abs(cos(a)) * 7.2
 			]);
 		}
-		put(RX - 120, 6, RZ + 355, 0, () => {
+		put(RX$1 - 120, 6, RZ$1 + 355, 0, () => {
 			for (const s of [-1, 1]) for (const q of [-1, 1]) rod([
 				s * 3,
 				0,
@@ -38795,7 +39938,7 @@ const rlCode = (d, e) => min(d, 40) - min(e, 20), rlTiles = [], rlFans = [], rlS
 			return z0 < 6 ? -1 : r;
 		};
 		for (let n = 0; n < (lite ? 700 : 11500); n++) {
-			const x = RX + (D() - .5) * 1760, z = RZ + (D() - .5) * 1360, c = rlCoast(x, z);
+			const x = RX$1 + (D() - .5) * 1760, z = RZ$1 + (D() - .5) * 1360, c = rlCoast(x, z);
 			if (c > -16) continue;
 			const r = free(x, z);
 			if (r < 5.2) continue;
@@ -41527,7 +42670,9 @@ if (walls36) walls36.dress = true;
 	}
 }
 for (let i = trees.length - 1; i >= 0; i--) {
-	let [u, t] = trees[i], r = nearest(u, t);
+	let [u, t] = trees[i];
+	if (t > 1640 && (u > 7300 || u < 2400)) continue;
+	let r = nearest(u, t);
 	if (r.dist < r.w + 2 || asphalt(u, t, r) || islandEdge(u, t) > 263 || blocks.some((b) => abs(u - b[0]) < b[2] + 3 && abs(t - b[1]) < b[3] + 3)) trees.splice(i, 1);
 }
 for (let i = 0; i < 48; i++) {
@@ -42495,7 +43640,7 @@ function coach(bus, low) {
 		t = min(1, max(0, t));
 		return t * t * (3 - 2 * t);
 	};
-	const grid = (a, b, fn, c = white, k = 1, loop = false) => loft(S(a, (t) => S(b, (u) => fn(t, u))), c, k, loop);
+	const grid = (a, b, fn, c = white, k = 1, loop = false) => loft$1(S(a, (t) => S(b, (u) => fn(t, u))), c, k, loop);
 	const tops = bus ? [
 		[-4.6, 2.86],
 		[-4.35, 3.05],
@@ -42572,12 +43717,12 @@ function coach(bus, low) {
 		];
 	};
 	for (let s of [-1, 1]) {
-		loft(zs.map((z) => [
+		loft$1(zs.map((z) => [
 			...steps(low ? 5 : 14, (t) => skin(s, z, t)),
 			...steps(low ? 3 : 7, (t) => skin(s, z, 1 + .32 * t)).slice(1),
 			...steps(low ? 2 : 6, (t) => skin(s, z, 1.32 + .68 * t)).slice(1)
 		]), white, 1);
-		loft(zs.map((z) => [side(s, z, under(z)), [
+		loft$1(zs.map((z) => [side(s, z, under(z)), [
 			s * W * .5,
 			under(z) - .01,
 			z
@@ -44893,6 +46038,1465 @@ function drive(dt, hand, gain) {
 	if ((state$.timer -= dt) <= 0) $("event").textContent = "";
 }
 
+// src/play/karts.js
+const R0 = .15, R1 = .165, FX = .6, RX = .64, FZ = -.62, RZ = .6;
+function skin(f, nu, nv, c, k) {
+	const e = .004, P = (i, j) => f(i / nu, j / nv), N = (i, j) => {
+		const u = i / nu, v = j / nv, a = sub(f(min(1, u + e), v), f(max(0, u - e), v)), b = sub(f(u, min(1, v + e)), f(u, max(0, v - e))), n = cross(a, b);
+		return hypot(...n) < 1e-12 ? [
+			0,
+			1,
+			0
+		] : unit(n);
+	};
+	const W = nv + 1, A = [], B = [];
+	for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+		A.push(P(i, j));
+		B.push(N(i, j));
+	}
+	for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+		const o = i * W + j, a = A[o], b = A[o + W], d = A[o + W + 1], q = A[o + 1], na = B[o], nb = B[o + W], nd = B[o + W + 1], nq = B[o + 1];
+		tri(a, b, d, c, k, [
+			na,
+			nb,
+			nd
+		]);
+		tri(a, d, q, c, k, [
+			na,
+			nd,
+			nq
+		]);
+	}
+}
+function loft(S, c, k, m = 18, n = 14, axis = "z") {
+	const L = S.length - 1, g = (q, t) => {
+		const p = min(L - 1e-6, t * L), i = Math.floor(p), u = p - i, s = (j) => S[clamp(j, 0, L)][q];
+		return .5 * (2 * s(i) + (s(i + 1) - s(i - 1)) * u + (2 * s(i - 1) - 5 * s(i) + 4 * s(i + 1) - s(i + 2)) * u * u + (3 * s(i) - s(i - 1) - 3 * s(i + 1) + s(i + 2)) * u * u * u);
+	};
+	skin((t, w) => {
+		const a = w * T, r = 2 / max(1.2, g(5, t)), x = Math.sign(cos(a)) * abs(cos(a)) ** r * max(0, g(3, t)), y = Math.sign(sin(a)) * abs(sin(a)) ** r * max(0, g(4, t));
+		return axis === "z" ? [
+			g(0, t) + x,
+			g(1, t) + y,
+			g(2, t)
+		] : axis === "y" ? [
+			g(0, t) + x,
+			g(1, t),
+			g(2, t) + y
+		] : [
+			g(0, t),
+			g(1, t) + y,
+			g(2, t) + x
+		];
+	}, m, n, c, k);
+}
+const ball$1 = (x, y, z, rx, ry, rz, c, k, m = 14, n = 9) => skin((u, w) => {
+	const a = u * T, b = w * PI;
+	return [
+		x + rx * cos(a) * sin(b),
+		y + ry * cos(b),
+		z + rz * sin(a) * sin(b)
+	];
+}, m, n, c, k);
+const limb = (a, b, r, q, c) => {
+	const d = unit(sub(b, a)), x = unit(cross(d, abs(d[1]) > .9 ? [
+		1,
+		0,
+		0
+	] : [
+		0,
+		1,
+		0
+	])), y = cross(x, d);
+	skin((u, w) => {
+		const t = w * PI, l = u < .12 ? -(r * cos(u / .12 * PI / 2)) : u > .88 ? q * sin((u - .88) / .12 * PI / 2) : 0, s = clamp((u - .12) / .76), R = u < .12 ? r * sin(u / .12 * PI / 2) : u > .88 ? q * cos((u - .88) / .12 * PI / 2) : r + (q - r) * s, g = w * T;
+		return a.map((p, i) => p + (b[i] - p) * s + d[i] * l + R * (x[i] * cos(g) + y[i] * sin(g)));
+	}, compact ? 5 : 14, compact ? 6 : 12, c, 35);
+};
+const ring = (o, n, r, t, c, k, m = 26, q = 8) => {
+	const N = unit(n), x = unit(cross(N, [
+		1,
+		0,
+		0
+	])), y = cross(N, x);
+	skin((u, w) => {
+		const a = u * T, b = w * T, R = r + t * cos(b);
+		return o.map((p, i) => p + R * (x[i] * cos(a) + y[i] * sin(a)) + N[i] * t * sin(b));
+	}, m, q, c, k);
+};
+const HAND = [
+	.135,
+	.6,
+	-.215
+], WHEEL = [
+	0,
+	.565,
+	-.225
+], TILT = [
+	0,
+	.8,
+	.62
+];
+function shell() {
+	const k = 1, c = 0xffffff;
+	loft([
+		[
+			0,
+			.12,
+			-1.16,
+			.3,
+			.02,
+			2.6
+		],
+		[
+			0,
+			.125,
+			-1.14,
+			.46,
+			.055,
+			3
+		],
+		[
+			0,
+			.14,
+			-1.06,
+			.53,
+			.075,
+			3.4
+		],
+		[
+			0,
+			.15,
+			-.96,
+			.52,
+			.07,
+			3.4
+		],
+		[
+			0,
+			.155,
+			-.86,
+			.46,
+			.05,
+			3
+		],
+		[
+			0,
+			.155,
+			-.8,
+			.4,
+			.015,
+			2.6
+		]
+	], c, k, 22, 24);
+	loft([
+		[
+			0,
+			.17,
+			-.84,
+			.12,
+			.02,
+			3
+		],
+		[
+			0,
+			.25,
+			-.8,
+			.165,
+			.035,
+			3
+		],
+		[
+			0,
+			.36,
+			-.7,
+			.175,
+			.03,
+			3.2
+		],
+		[
+			0,
+			.47,
+			-.58,
+			.165,
+			.028,
+			3.2
+		],
+		[
+			0,
+			.555,
+			-.48,
+			.13,
+			.022,
+			3
+		],
+		[
+			0,
+			.585,
+			-.44,
+			.08,
+			.006,
+			2.6
+		]
+	], c, k, 18, 18);
+	for (const s of [-1, 1]) loft([
+		[
+			s * .66,
+			.145,
+			-.4,
+			.03,
+			.02,
+			2.6
+		],
+		[
+			s * .68,
+			.16,
+			-.36,
+			.085,
+			.075,
+			3
+		],
+		[
+			s * .69,
+			.175,
+			-.2,
+			.105,
+			.095,
+			3.6
+		],
+		[
+			s * .69,
+			.18,
+			.06,
+			.11,
+			.1,
+			3.8
+		],
+		[
+			s * .68,
+			.175,
+			.28,
+			.1,
+			.09,
+			3.6
+		],
+		[
+			s * .66,
+			.165,
+			.38,
+			.07,
+			.06,
+			3
+		],
+		[
+			s * .65,
+			.16,
+			.4,
+			.02,
+			.015,
+			2.6
+		]
+	], c, k, 20, 16);
+	loft([
+		[
+			-.74,
+			.18,
+			.93,
+			.02,
+			.02,
+			2.6
+		],
+		[
+			-.72,
+			.18,
+			.93,
+			.06,
+			.075,
+			3
+		],
+		[
+			-.52,
+			.18,
+			.95,
+			.065,
+			.085,
+			3.4
+		],
+		[
+			0,
+			.18,
+			.96,
+			.065,
+			.085,
+			3.4
+		],
+		[
+			.52,
+			.18,
+			.95,
+			.065,
+			.085,
+			3.4
+		],
+		[
+			.72,
+			.18,
+			.93,
+			.06,
+			.075,
+			3
+		],
+		[
+			.74,
+			.18,
+			.93,
+			.02,
+			.02,
+			2.6
+		]
+	], c, k, 22, 14, "x");
+	return mesh();
+}
+function chassisMesh() {
+	const steel = 0xb9c0c5, dark = 1776928, al = 0xd3d8db;
+	const pipeRun = (p, r, c, k = 3) => {
+		for (let i = 1; i < p.length; i++) rod(p[i - 1], p[i], r, c, k, compact ? 5 : 9);
+	};
+	for (const s of [-1, 1]) {
+		pipeRun([
+			[
+				s * .2,
+				.09,
+				-1.02
+			],
+			[
+				s * .24,
+				.085,
+				-.7
+			],
+			[
+				s * .33,
+				.085,
+				-.4
+			],
+			[
+				s * .33,
+				.085,
+				.35
+			],
+			[
+				s * .28,
+				.085,
+				.62
+			],
+			[
+				s * .28,
+				.1,
+				.9
+			]
+		], .017, steel);
+		pipeRun([
+			[
+				s * .33,
+				.085,
+				-.3
+			],
+			[
+				s * .6,
+				.12,
+				-.26
+			],
+			[
+				s * .61,
+				.12,
+				.24
+			],
+			[
+				s * .33,
+				.085,
+				.28
+			]
+		], .011, steel);
+		pipeRun([
+			[
+				s * .24,
+				.085,
+				-.62
+			],
+			[
+				s * .46,
+				.13,
+				FZ
+			],
+			[
+				s * (FX - .09),
+				R0,
+				FZ
+			]
+		], .018, steel);
+		box$1(s * (FX - .1), R0, FZ, .035, .13, .05, al, 3);
+		rod([
+			s * (FX - .13),
+			R0,
+			FZ
+		], [
+			s * (FX + .02),
+			R0,
+			FZ
+		], .012, al, 3, 8);
+		pipeRun([[
+			s * .05,
+			.16,
+			-.5
+		], [
+			s * (FX - .13),
+			.155,
+			FZ + .09
+		]], .008, al);
+		box$1(s * .16, .165, -.93, .075, .13, .018, al, 3);
+		rod([
+			s * .16,
+			.1,
+			-.93
+		], [
+			s * .16,
+			.17,
+			-.91
+		], .009, steel, 3, 6);
+		box$1(s * .3, .13, RZ, .05, .12, .09, al, 3);
+	}
+	for (const z of [
+		-.98,
+		-.4,
+		0,
+		.35,
+		.88
+	]) rod([
+		-.3,
+		.085,
+		z
+	], [
+		.3,
+		.085,
+		z
+	], .015, steel, 3, compact ? 5 : 9);
+	box$1(0, .072, -.66, .52, .008, .74, 0x9ea5aa, 3);
+	rod([
+		-(RX - .06),
+		R1,
+		RZ
+	], [
+		RX - .06,
+		R1,
+		RZ
+	], .022, steel, 3, compact ? 8 : 16);
+	rod([
+		-.17,
+		R1,
+		RZ
+	], [
+		-.155,
+		R1,
+		RZ
+	], .088, 9410203, 3, compact ? 10 : 26);
+	box$1(-.163, R1 + .075, RZ - .03, .06, .07, .09, 0xc8202b, 71);
+	rod([
+		.235,
+		R1,
+		RZ
+	], [
+		.243,
+		R1,
+		RZ
+	], .085, 3816769, 3, compact ? 10 : 26);
+	const X = .43;
+	box$1(X - .02, .19, .34, .19, .15, .24, 9278617, 3);
+	for (let i = 0; i < (compact ? 3 : 8); i++) box$1(X - .02, .275 + i * .017, .34, .215, .007, .215, 5593438, 3);
+	box$1(X - .02, .415, .34, .17, .03, .17, 0xb7bdc1, 3);
+	rod([
+		X - .02,
+		.43,
+		.34
+	], [
+		X - .02,
+		.475,
+		.34
+	], .014, 0xe8e6df, 35, 7);
+	rod([
+		X + .1,
+		.19,
+		.36
+	], [
+		X + .135,
+		.19,
+		.36
+	], .07, 3159098, 3, compact ? 8 : 20);
+	loft([
+		[
+			X - .02,
+			.33,
+			.03,
+			.05,
+			.045,
+			3
+		],
+		[
+			X - .02,
+			.33,
+			.05,
+			.075,
+			.065,
+			3.4
+		],
+		[
+			X - .02,
+			.33,
+			.15,
+			.075,
+			.065,
+			3.4
+		],
+		[
+			X - .02,
+			.32,
+			.18,
+			.05,
+			.045,
+			3
+		]
+	], 1447963, 35, 8, 12);
+	rod([
+		X - .02,
+		.31,
+		.17
+	], [
+		X - .02,
+		.29,
+		.25
+	], .026, 0xa8afb4, 3, 8);
+	pipeRun([
+		[
+			X - .03,
+			.3,
+			.45
+		],
+		[
+			X - .02,
+			.27,
+			.54
+		],
+		[
+			X - .06,
+			.27,
+			.68
+		]
+	], .022, 0x9a8a74);
+	loft([
+		[
+			X - .06,
+			.27,
+			.66,
+			.022,
+			.022,
+			2
+		],
+		[
+			X - .07,
+			.27,
+			.72,
+			.052,
+			.052,
+			2
+		],
+		[
+			X - .1,
+			.27,
+			.9,
+			.052,
+			.052,
+			2
+		],
+		[
+			X - .11,
+			.27,
+			.95,
+			.02,
+			.02,
+			2
+		]
+	], 8357257, 3, 8, 14);
+	loft([
+		[
+			0,
+			.17,
+			-.56,
+			.06,
+			.05,
+			3.2
+		],
+		[
+			0,
+			.175,
+			-.54,
+			.1,
+			.075,
+			3.6
+		],
+		[
+			0,
+			.18,
+			-.36,
+			.1,
+			.08,
+			3.6
+		],
+		[
+			0,
+			.175,
+			-.33,
+			.06,
+			.05,
+			3.2
+		]
+	], 0xd8d2bd, 71, 8, 14);
+	rod([
+		0,
+		.25,
+		-.47
+	], [
+		0,
+		.275,
+		-.47
+	], .03, 0xc8202b, 71, 10);
+	box$1(-.45, .3, .18, .045, .3, .24, 2764081, 35);
+	for (let i = 0; i < (compact ? 0 : 11); i++) box$1(-.475, .175 + i * .025, .18, .008, .006, .225, 0x9aa1a6, 3);
+	rod([
+		0,
+		.14,
+		-.58
+	], WHEEL, .012, steel, 3, 8);
+	ring(WHEEL, TILT, .145, .0155, 1513498, 35, compact ? 14 : 34, compact ? 5 : 9);
+	const n = unit(TILT), x = [
+		1,
+		0,
+		0
+	], y = cross(n, x);
+	for (const a of [
+		.5,
+		2.64,
+		4.71
+	]) rod(WHEEL, WHEEL.map((p, i) => p + .14 * (x[i] * cos(a) + y[i] * sin(a))), .011, 2829874, 3, 6);
+	box$1(0, .585, -.24, .085, .018, .06, 2282437, 56);
+	skin((u, w) => {
+		const t = u < .42 ? u / .42 : 1 + (u - .42) / .58, a = (w - .5) * 2, by = t < 1 ? .115 - .02 * sin(t * PI) : .115 + (t - 1) * .5, bz = t < 1 ? -.17 + .33 * t : .16 + .055 * (t - 1) + .12 * (t - 1) ** 2, wide = t < 1 ? .185 : .185 - .03 * (t - 1), up = (t < 1 ? .05 + .13 * t : .18 - .1 * (t - 1)) * abs(a) ** 4;
+		return [
+			a * (wide + .05 * abs(a) ** 4),
+			by + (t < 1 ? up : up * .12),
+			bz - (t >= 1 ? up * .95 : 0)
+		];
+	}, compact ? 8 : 22, compact ? 8 : 20, 2369323, 71);
+	return mesh();
+}
+function wheelMesh(r, wide, out) {
+	const q = compact ? 14 : 40, y0 = .65, h = wide / 2, turned = (pts, c, k) => {
+		for (let i = 1; i < pts.length; i++) {
+			const [a, p] = pts[i - 1], [b, g] = pts[i], n = unit([
+				0,
+				b - a,
+				p - g
+			]);
+			for (let j = 0; j < q; j++) {
+				const A = j * T / q, B = (j + 1) * T / q, P = (x, R, t) => [
+					x,
+					y0 + R * cos(t),
+					R * sin(t)
+				], M = (t) => {
+					const m = hypot(b - a, p - g) || 1, nr = (b - a) / m, nx = (p - g) / m;
+					return [
+						nx,
+						nr * cos(t),
+						nr * sin(t)
+					];
+				};
+				tri(P(a, p, A), P(b, g, A), P(b, g, B), c, k, [
+					M(A),
+					M(A),
+					M(B)
+				]);
+				tri(P(a, p, A), P(b, g, B), P(a, p, B), c, k, [
+					M(A),
+					M(B),
+					M(B)
+				]);
+			}
+		}
+	};
+	turned([
+		[-h, r * .56],
+		[-h, r * .86],
+		[-h * .93, r * .95],
+		[-h * .78, r],
+		[h * .78, r],
+		[h * .93, r * .95],
+		[h, r * .86],
+		[h, r * .56]
+	], 1710877, 35);
+	turned([
+		[-h, r * .57],
+		[-h * .75, r * .5],
+		[-h * .3, r * .46],
+		[h * .3, r * .46],
+		[h * .75, r * .5],
+		[h, r * .57]
+	], 0xc9ced2, 3);
+	turned([[h, r * .57], [h * .99, r * .6]], 0xeef0f1, 3);
+	for (let i = 0; i < 5; i++) {
+		const a = i * T / 5, c = cos(a), s = sin(a);
+		rod([
+			out * h * .35,
+			y0 + .02 * c,
+			.02 * s
+		], [
+			out * h * .55,
+			y0 + r * .52 * c,
+			r * .52 * s
+		], .017, 0xb4babe, 3, 5);
+	}
+	rod([
+		-h * .4,
+		y0,
+		0
+	], [
+		h * .62 * out,
+		y0,
+		0
+	], .034, 3027510, 3, 10);
+	if (!compact) for (let i = 0; i < 3; i++) {
+		const a = i * T / 3 + .4;
+		rod([
+			out * h * .6,
+			y0 + .022 * cos(a),
+			.022 * sin(a)
+		], [
+			out * h * .72,
+			y0 + .022 * cos(a),
+			.022 * sin(a)
+		], .006, 0xe8eaec, 3, 6);
+	}
+	return mesh();
+}
+const TEAM = [
+	[1780331, 0xf2f2ee],
+	[0xb3121d, 1513500],
+	[1513500, 0xf0b616],
+	[880472, 0xf2f2ee],
+	[0xe2601a, 1513500],
+	[5909126, 0xe6e8ea]
+];
+function driverMesh([suit, mark]) {
+	const glove = 2105894, boot = 1381914;
+	loft([
+		[
+			0,
+			.17,
+			.05,
+			.165,
+			.115,
+			2.6
+		],
+		[
+			0,
+			.27,
+			.055,
+			.165,
+			.115,
+			2.6
+		],
+		[
+			0,
+			.4,
+			.09,
+			.17,
+			.115,
+			2.5
+		],
+		[
+			0,
+			.53,
+			.115,
+			.195,
+			.118,
+			2.5
+		],
+		[
+			0,
+			.63,
+			.13,
+			.205,
+			.105,
+			2.4
+		],
+		[
+			0,
+			.69,
+			.14,
+			.15,
+			.085,
+			2.2
+		],
+		[
+			0,
+			.725,
+			.14,
+			.065,
+			.06,
+			2
+		],
+		[
+			0,
+			.74,
+			.14,
+			.055,
+			.055,
+			2
+		]
+	], suit, 35, compact ? 8 : 20, compact ? 8 : 20, "y");
+	for (const s of [-1, 1]) {
+		const sh = [
+			s * .205,
+			.625,
+			.11
+		], el = [
+			s * .27,
+			.44,
+			-.07
+		], ha = [
+			s * HAND[0],
+			HAND[1],
+			HAND[2]
+		];
+		limb(sh, el, .066, .05, suit);
+		limb(el, ha, .049, .036, suit);
+		ball$1(ha[0], ha[1] + .004, ha[2], .04, .036, .048, glove, 35, compact ? 6 : 12, compact ? 5 : 8);
+		const hip = [
+			s * .1,
+			.2,
+			-.05
+		], kn = [
+			s * .175,
+			.355,
+			-.47
+		], an = [
+			s * .15,
+			.15,
+			-.83
+		];
+		limb(hip, kn, .088, .062, suit);
+		limb(kn, an, .06, .043, suit);
+		loft([
+			[
+				s * .15,
+				.105,
+				-.8,
+				.035,
+				.03,
+				2.6
+			],
+			[
+				s * .15,
+				.115,
+				-.83,
+				.042,
+				.045,
+				2.8
+			],
+			[
+				s * .155,
+				.15,
+				-.9,
+				.042,
+				.035,
+				2.8
+			],
+			[
+				s * .158,
+				.19,
+				-.945,
+				.035,
+				.022,
+				2.6
+			],
+			[
+				s * .158,
+				.2,
+				-.96,
+				.012,
+				.008,
+				2.4
+			]
+		], boot, 35, compact ? 5 : 10, compact ? 6 : 12);
+		const stripe = (a, b, r, o) => rod(a.map((p, i) => p + o[i]), b.map((p, i) => p + o[i]), r, mark, 35, 5);
+		stripe([
+			s * .262,
+			.6,
+			.07
+		], [
+			s * .318,
+			.455,
+			-.06
+		], .013, [
+			0,
+			.006,
+			0
+		]);
+		stripe([
+			s * .17,
+			.262,
+			-.13
+		], [
+			s * .232,
+			.37,
+			-.46
+		], .013, [
+			0,
+			.012,
+			0
+		]);
+	}
+	ring([
+		0,
+		.725,
+		.14
+	], [
+		0,
+		1,
+		0
+	], .06, .024, mark, 35, compact ? 10 : 22, 6);
+	skin((u, w) => {
+		const a = (.5 + (u - .5) * .62) * T * .5 + PI, y = .46 + .07 * w;
+		return [
+			.192 * cos(a),
+			y,
+			.108 + .121 * sin(a)
+		];
+	}, compact ? 6 : 14, 2, mark, 35);
+	return mesh();
+}
+function helmetMesh([suit, mark]) {
+	const y = .115, f = (o = 0) => (u, w) => {
+		const a = u * T, b = .03 + w * 2.62, jaw = max(0, -cos(b)), z = -cos(a);
+		return [
+			(.128 + o) * sin(a) * sin(b) ** .9,
+			y + (.14 + o) * cos(b),
+			(.158 + o) * z * sin(b) ** .9 - .022 * jaw
+		];
+	};
+	skin(f(), compact ? 12 : 34, compact ? 8 : 22, 0xffffff, 1);
+	skin((u, w) => f(.004)(1 - (.5 + (u - .5) * .6) + .5, .42 + .2 * w), compact ? 8 : 22, compact ? 3 : 6, 1053980, 2);
+	for (const s of [
+		-1,
+		0,
+		1
+	]) skin((u, w) => {
+		const b = .05 + u * (s ? 1.75 : 1.1), x = s * .052 + (w - .5) * (s ? .012 : .036), r = 1 - (x / .128) ** 2;
+		return [
+			x,
+			y + .1425 * cos(b) * Math.sqrt(max(0, r)),
+			.1605 * sin(b) * (u < 0 ? -1 : 1) * Math.sqrt(max(0, r))
+		];
+	}, compact ? 6 : 16, 1, mark, 35);
+	if (!compact) for (const s of [-1, 1]) box$1(s * .045, .045, -.146, .035, .012, .012, 1513498, 35);
+	return mesh();
+}
+const plates = (n) => {
+	const p = [0xf4f4f0, 1382170];
+	quad$1([
+		-.095,
+		.375,
+		-.725
+	], [
+		.095,
+		.375,
+		-.725
+	], [
+		.088,
+		.515,
+		-.572
+	], [
+		-.088,
+		.515,
+		-.572
+	], p[0], 35);
+	const m = data.length;
+	stripeText(String(n), 0, 0, 0, .026, p[1], -1);
+	const lay = (from, f) => {
+		for (let i = from; i < data.length; i += 10) {
+			const q = f(data[i], data[i + 1]);
+			data[i] = q[0];
+			data[i + 1] = q[1];
+			data[i + 2] = q[2];
+		}
+	};
+	lay(m, (x, y) => [
+		x,
+		.445 + y * .68 - 0,
+		-.655 + y * .74 - .006
+	]);
+	for (const s of [-1, 1]) {
+		box$1(s * .802, .185, -.02, .006, .13, .17, p[0], 35);
+		const q = data.length;
+		stripeText(String(n), 0, 0, 0, .021, p[1], 1);
+		lay(q, (x, y) => [
+			s * .808,
+			.185 + y,
+			-.02 - s * x
+		]);
+	}
+	box$1(0, .185, 1.028, .17, .13, .006, p[0], 35);
+	const q = data.length;
+	stripeText(String(n), 0, 0, 0, .021, p[1], 1);
+	lay(q, (x, y) => [
+		x,
+		.185 + y,
+		1.034
+	]);
+	return mesh();
+};
+const NUMBERS = [
+	7,
+	12,
+	23,
+	31,
+	44,
+	58
+];
+const parts = {
+	shell: shell(),
+	chassis: chassisMesh(),
+	front: [-1, 1].map((s) => wheelMesh(R0, .145, s)),
+	rear: [-1, 1].map((s) => wheelMesh(R1, .215, s)),
+	driver: TEAM.map(driverMesh),
+	helmet: TEAM.map(helmetMesh),
+	plate: NUMBERS.map(plates)
+};
+function drawKart(r, depth, reflect) {
+	const x = r.x - px, y = r.y - carY, z = r.z - pz, near = hypot(x, z), team = r.i % TEAM.length;
+	if (near > (depth ? 60 : 420)) return;
+	if (!depth && !reflect) shadow(x, y + .02, z, r.a);
+	if (!compact && !depth && !reflect) pipe.moving(r, x, y, z, r.a);
+	uni("fit", .5, .5, 9, 9);
+	uni("action", r.spin, 0, r.brake || 0, 0);
+	uni("airRotation", 0, 0, 0, 0);
+	uni("bodyMotion", r.roll, r.pitch, 0, 1);
+	const c = colors[r.paint];
+	parts.shell(x, y, z, r.a, c);
+	parts.chassis(x, y, z, r.a, c);
+	if (near < 120) {
+		parts.driver[team](x, y, z, r.a, c);
+		parts.plate[team](x, y, z, r.a, c);
+	}
+	const co = cos(r.a), si = sin(r.a), put = (u, h, w) => [
+		x + u * co - w * si,
+		y + h + u * sin(r.roll) * .6 - w * sin(r.pitch),
+		z + u * si + w * co
+	];
+	{
+		const h = put(0 + .7 * sin(-r.roll) * -1, .735, .125);
+		uni("bodyMotion", r.roll * .4, r.pitch, 0, 1);
+		parts.helmet[team](h[0], h[1], h[2], r.a + r.look, colors[(r.paint + 2) % colors.length]);
+	}
+	if (near < 200) for (let q = 0; q < 4; q++) {
+		const f = q < 2, s = q % 2, R = f ? R0 : R1, p = put((s ? 1 : -1) * (f ? FX : RX), 0, f ? FZ : RZ);
+		uni("bodyMotion", 0, 0, 0, 1);
+		uni("airRotation", 0, 0, f ? r.spin * R1 / R0 : r.spin, 1);
+		(f ? parts.front : parts.rear)[s](p[0], p[1] + R - .65, p[2], r.a + (f ? r.wheel : 0), c);
+	}
+	uni("airRotation", 0, 0, 0, 0);
+	uni("bodyMotion", 0, 0, 0, 0);
+	if (!compact && !depth && !reflect) pipe.still();
+}
+const GRIP = 18, TOP = 31.5;
+function placeKart(r, s, u) {
+	const [x, z, a] = kartPlace(s, u);
+	Object.assign(r, {
+		x,
+		z,
+		y: f1Ground(x, z) + .02,
+		a,
+		vx: 0,
+		vz: 0,
+		turn: 0,
+		steer: 0,
+		wheel: 0,
+		roll: 0,
+		pitch: 0,
+		look: 0,
+		slide: 0,
+		brake: 0,
+		rough: 0,
+		wrong: 0,
+		at: kartAt(x, z, (Math.round(s / KART.d) % KART.n + KART.n) % KART.n),
+		s,
+		displayS: s,
+		lane: u
+	});
+	return r;
+}
+function driveKart(r, input, dt, grip = 1) {
+	const O = r.at, k = KART, gas = clamp(input.gas), stop = clamp(input.brake), hb = !!input.slide && r.v > 4;
+	r.steer = ease(r.steer, clamp(input.steer, -1, 1), input.keys ? 7.5 : 16, dt);
+	const co = cos(r.a), si = sin(r.a);
+	let f = r.vx * si - r.vz * co, l = r.vx * co + r.vz * si;
+	const off = abs(O.u) - k.w, rough = off > 1.05 ? 1 : off > 0 ? .18 : 0;
+	r.rough = ease(r.rough, rough, 9, dt);
+	const hold = GRIP * grip * (1 - .45 * r.rough), av = abs(f);
+	let push = gas * 10.4 * (1 - min(1, max(0, f) / TOP) ** 2.1) * (1 - .45 * r.rough);
+	if (stop > .02) push = f > .6 ? push * .3 - stop * 15.5 * (1 - .4 * r.rough) : -stop * 5 * (1 - min(1, -f / 5));
+	push -= Math.sign(f) * (min(.55, av * 2) + .0022 * f * f + r.rough * (1.6 + .17 * av));
+	if (hb) push -= 3.2;
+	f += push * dt;
+	if (!gas && stop < .02 && abs(f) < .05) f = 0;
+	const tight = min(.27, 1.02 * hold / max(1, av * av)), want = r.steer * tight * f * (hb ? 1.5 : 1);
+	r.turn = ease(r.turn, want, hb ? 7 : 13, dt);
+	r.a += r.turn * dt;
+	const side = hold * (hb ? .42 : r.slide > .35 ? .8 : 1) * 1.12, pull = clamp(-l * 15, -side, side);
+	const c1 = cos(r.a), s1 = sin(r.a);
+	let X = f * si + l * co, Z = -f * co + l * si;
+	X += pull * c1 * dt;
+	Z += pull * s1 * dt;
+	r.vx = X;
+	r.vz = Z;
+	r.x += X * dt;
+	r.z += Z * dt;
+	r.v = X * s1 - Z * c1;
+	const drift = X * c1 + Z * s1;
+	r.slide = ease(r.slide, clamp(abs(drift) / 3.2), 10, dt);
+	const was = O.s;
+	kartAt(r.x, r.z, O.i, O);
+	let ds = O.s - was;
+	if (ds > k.len / 2) ds -= k.len;
+	if (ds < -k.len / 2) ds += k.len;
+	r.s += ds;
+	r.displayS = r.s;
+	r.lane = O.u;
+	const q = O.u < 0 ? 0 : 1, room = k.w + k.out[q][O.i] - 1.02, over = abs(O.u) - room;
+	r.hit = 0;
+	if (over > 0) {
+		const n = O.u < 0 ? -1 : 1, nx = k.nx[O.i] * n, nz = k.nz[O.i] * n, into = r.vx * nx + r.vz * nz;
+		r.x -= nx * over;
+		r.z -= nz * over;
+		if (into > 0) {
+			r.vx -= nx * into * 1.28;
+			r.vz -= nz * into * 1.28;
+			const rub = clamp(into * .026, .003, .22);
+			r.vx *= 1 - rub;
+			r.vz *= 1 - rub;
+			r.hit = into;
+			const e = Math.atan2(sin(k.a[O.i] - r.a), cos(k.a[O.i] - r.a));
+			if (abs(e) < 1.5) r.a += clamp(e, -1, 1) * min(.5, into * .045);
+		}
+	}
+	r.wrong = r.vx * sin(O.a) - r.vz * cos(O.a) < -2 ? r.wrong + dt : 0;
+	const y = f1Ground(r.x, r.z) + .02 + (off > 0 && off < 1.05 ? .045 : 0), e = .9;
+	r.y = ease(r.y, y, 30, dt);
+	const slope = Math.atan((f1Ground(r.x - s1 * e, r.z + c1 * e) - f1Ground(r.x + s1 * e, r.z - c1 * e)) / (2 * e)), bank = Math.atan((f1Ground(r.x + c1 * e, r.z + s1 * e) - f1Ground(r.x - c1 * e, r.z - s1 * e)) / (2 * e)), shake = r.rough > .3 ? .012 * r.rough * sin(r.s * 3.7 + r.i) : 0;
+	r.pitch = ease(r.pitch, -slope + clamp(-push * .0016, -.03, .03) + shake, 12, dt);
+	r.roll = ease(r.roll, bank - clamp(r.turn * r.v * .0022, -.045, .045) + shake * .7, 12, dt);
+	r.wheel = ease(r.wheel, r.steer * min(.42, .12 + 1.9 * tight) - clamp(drift * .03, -.25, .25) * (r.v > 3 ? 1 : 0), 18, dt);
+	r.look = ease(r.look, clamp(r.turn * .32, -.6, .6), 6, dt);
+	r.spin = (r.spin - r.v * dt / R1) % T;
+	r.brake = stop;
+	r.throttle = gas;
+	r.rpm = .2 + .8 * clamp(abs(r.v) / TOP);
+	r.g = 1;
+}
+function bumpKarts(ps) {
+	let hard = 0;
+	for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+		const a = ps[i], b = ps[j], dx = b.x - a.x, dz = b.z - a.z;
+		if (abs(dx) > 2.6 || abs(dz) > 2.6) continue;
+		for (const p of [-.48, .48]) for (const q of [-.48, .48]) {
+			const X = b.x + sin(b.a) * q - a.x - sin(a.a) * p, Z = b.z - cos(b.a) * q - a.z + cos(a.a) * p, d = hypot(X, Z);
+			if (d >= 1.42 || d < .001) continue;
+			const nx = X / d, nz = Z / d, o = (1.42 - d) * .5;
+			a.x -= nx * o;
+			a.z -= nz * o;
+			b.x += nx * o;
+			b.z += nz * o;
+			const rel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
+			if (rel > 0) {
+				const m = rel * .58;
+				a.vx -= nx * m;
+				a.vz -= nz * m;
+				b.vx += nx * m;
+				b.vz += nz * m;
+				if (!i) hard = max(hard, rel);
+			}
+		}
+	}
+	return hard;
+}
+function kartMind(r, ps, dt, skill = .93) {
+	const k = KART, i = r.at.i, v = max(4, r.v);
+	let goal = r.habit || 0;
+	for (const o of ps) {
+		if (o === r) continue;
+		let gap = (o.s - r.s) % k.len;
+		if (gap < -k.len / 2) gap += k.len;
+		if (gap > k.len / 2) gap -= k.len;
+		if (gap > 0 && gap < 3.5 + v * .42 && abs(o.lane - r.lane) < 1.7 && o.v < r.v + 1.5) goal += (o.lane > r.lane || o.lane === r.lane && r.i % 2 ? -1 : 1) * 1.9;
+	}
+	r.over = ease(r.over || 0, goal, 2.4, dt);
+	const ahead = 3.2 + v * .34, j = k.wrap(i + Math.round(ahead / k.d)), lim = k.w - .55, u = clamp(k.line[j] + r.over, -lim, lim), X = k.px[j] + k.nx[j] * u - r.x, Z = k.pz[j] + k.nz[j] * u - r.z, d = hypot(X, Z), e = Math.atan2(X * cos(r.a) + Z * sin(r.a), X * sin(r.a) - Z * cos(r.a));
+	const bend = 2 * sin(e) / d, tight = min(.27, 1.02 * GRIP * skill / (v * v));
+	let limit = 99;
+	for (let q = 0; q < 14; q++) limit = min(limit, Math.sqrt((k.pace[k.wrap(i + q)] * Math.sqrt(skill)) ** 2 + 2 * 9 * q * k.d * (q > 1 ? 1 : 0)));
+	limit = min(limit, TOP * (.9 + .1 * skill));
+	return {
+		gas: clamp((limit - r.v) * .9 + .12),
+		brake: clamp((r.v - limit - .5) * .35),
+		steer: clamp(bend / tight, -1, 1),
+		slide: false
+	};
+}
+const smoke = [];
+const kartView = {
+	on: false,
+	ps: null,
+	a: 0,
+	far: 3.9,
+	shake: 0,
+	cam: 0,
+	dust: smoke,
+	reset(r) {
+		this.a = r.a;
+		this.far = 3.9;
+		this.shake = 0;
+		smoke.length = 0;
+	},
+	step(r, dt) {
+		const go = hypot(r.vx, r.vz) > 3 && r.v > 0 ? Math.atan2(r.vx, -r.vz) : r.a, mid = r.a + .45 * Math.atan2(sin(go - r.a), cos(go - r.a));
+		this.a += Math.atan2(sin(mid - this.a), cos(mid - this.a)) * (1 - Math.exp(-7 * dt));
+		this.shake = max(0, this.shake - dt * 2.6);
+		if (r.hit > 2) this.shake = min(.5, this.shake + r.hit * .05);
+		for (const p of this.ps || []) {
+			p.puff = (p.puff || 0) - dt;
+			if (p.puff < 0 && p.v > 5 && (p.slide > .45 || p.rough > .6)) {
+				p.puff = .045;
+				for (const s of [-1, 1]) smoke.push({
+					wx: p.x - sin(p.a) * .6 + cos(p.a) * s * .6,
+					wz: p.z + cos(p.a) * .6 + sin(p.a) * s * .6,
+					wy: p.y - .12,
+					t: 0,
+					j: fract36(p.s * 7.7 + s),
+					d: p.rough > .6 ? .55 : .7 * p.slide,
+					mud: p.rough > .6
+				});
+			}
+		}
+		for (let i = smoke.length - 1; i >= 0; i--) if ((smoke[i].t += dt) > .6) smoke.splice(i, 1);
+		if (smoke.length > 90) smoke.splice(0, smoke.length - 90);
+	},
+	seen() {
+		return smoke.map((p) => ({
+			...p,
+			x: p.wx - px,
+			z: p.wz - pz,
+			y: p.wy - carY,
+			life: .6
+		}));
+	},
+	look(time) {
+		const r = this.ps[0], c = this.cam;
+		if (c === 3) {
+			const a = r.a + r.look * .5, s = sin(r.a), q = cos(r.a);
+			return {
+				eye: [
+					-s * .02,
+					.93 + .006 * sin(r.s * 2.1) * clamp(r.v / 20),
+					q * .02
+				],
+				to: [
+					sin(a) * 6 - s * .02,
+					-.3 + 6 * sin(-r.pitch) * .9,
+					-cos(a) * 6 + q * .02
+				],
+				lens: 1.18
+			};
+		}
+		const [d, h, l] = [
+			[
+				3.7,
+				1.55,
+				1.62
+			],
+			[
+				2.7,
+				1.12,
+				1.5
+			],
+			[
+				5.6,
+				2.35,
+				1.66
+			]
+		][c], a = this.a, k = clamp(r.v / TOP), D = d + .55 * k, j = this.shake * .1, gy = f1Ground(px - sin(a) * D, pz + cos(a) * D) - (r.y - .02);
+		return {
+			eye: [
+				-sin(a) * D + j * sin(time * 47),
+				h + max(-.25, gy) + j * sin(time * 61 + 1),
+				cos(a) * D
+			],
+			to: [
+				sin(a) * 4.2,
+				.62 + 4.2 * sin(-r.pitch) * .6,
+				-cos(a) * 4.2
+			],
+			lens: l - .2 * k
+		};
+	},
+	draw(depth, reflect) {
+		for (const r of this.ps) if (!(r.i === 0 && this.cam === 3 && !depth && !reflect)) drawKart(r, depth, reflect);
+		else drawCockpit(r);
+	}
+};
+function drawCockpit(r) {
+	uni("fit", .5, .5, 9, 9);
+	uni("bodyMotion", r.roll, r.pitch, 0, 1);
+	uni("airRotation", 0, 0, 0, 0);
+	const y = r.y - carY, c = colors[r.paint];
+	if (!compact) pipe.moving(r, 0, y, 0, r.a);
+	parts.shell(0, y, 0, r.a, c);
+	parts.chassis(0, y, 0, r.a, c);
+	parts.driver[0](0, y, 0, r.a, c);
+	const co = cos(r.a), si = sin(r.a);
+	for (const s of [0, 1]) {
+		const u = (s ? 1 : -1) * FX;
+		uni("bodyMotion", 0, 0, 0, 1);
+		uni("airRotation", 0, 0, r.spin * R1 / R0, 1);
+		parts.front[s](u * co - FZ * si, y + R0 - .65, u * si + FZ * co, r.a + r.wheel, c);
+	}
+	uni("airRotation", 0, 0, 0, 0);
+	uni("bodyMotion", 0, 0, 0, 0);
+	if (!compact) pipe.still();
+}
+let clock = 0;
+function kartFrame(time, race, draw) {
+	const r = race.p[0], keep = {
+		mode,
+		free,
+		px,
+		pz,
+		camDir,
+		orbit,
+		cam,
+		surface,
+		v,
+		distance,
+		foot36
+	}, was = {
+		h: heading,
+		y: carY,
+		t: trafficEnabled
+	}, now = performance.now() / 1e3, dt = min(.1, max(0, now - clock));
+	clock = now;
+	kartView.ps = race.p;
+	kartView.on = true;
+	Object.assign(state$, {
+		mode: 1,
+		free: true,
+		px: r.x,
+		pz: r.z,
+		camDir: kartView.a,
+		orbit: 0,
+		cam: 0,
+		surface: 0,
+		v: r.v,
+		distance: r.s,
+		foot36: null
+	});
+	settings$.heading = r.a;
+	jumps$.carY = r.y - .02;
+	traffic$.trafficEnabled = false;
+	traffic$.airClock = airClock + dt;
+	try {
+		draw(time);
+	} finally {
+		Object.assign(state$, keep);
+		settings$.heading = was.h;
+		jumps$.carY = was.y;
+		traffic$.trafficEnabled = was.t;
+		kartView.on = false;
+	}
+}
+function kartMap(race) {
+	const el = $("kartMap");
+	if (!el) return;
+	const c = el.getContext("2d"), W = el.width, H = el.height;
+	let b = kartMap.b;
+	if (!b) {
+		const x0 = min(...KART.px), x1 = max(...KART.px), z0 = min(...KART.pz), z1 = max(...KART.pz);
+		b = kartMap.b = {
+			k: min((W - 28) / (x1 - x0), (H - 28) / (z1 - z0)),
+			x: (x0 + x1) / 2,
+			z: (z0 + z1) / 2
+		};
+	}
+	const X = (v) => (v - b.x) * b.k + W / 2, Z = (v) => (v - b.z) * b.k + H / 2;
+	c.clearRect(0, 0, W, H);
+	c.lineJoin = "round";
+	for (const [w, col] of [[11, "#050b16"], [6, "#e8f1f5"]]) {
+		c.lineWidth = w;
+		c.strokeStyle = col;
+		c.beginPath();
+		for (let i = 0; i < KART.n; i += 3) c.lineTo(X(KART.px[i]), Z(KART.pz[i]));
+		c.closePath();
+		c.stroke();
+	}
+	const [sx, sz] = kartPlace(0);
+	c.fillStyle = "#d2fc42";
+	c.fillRect(X(sx) - 2, Z(sz) - 9, 4, 18);
+	for (let i = race.p.length - 1; i >= 0; i--) {
+		const r = race.p[i];
+		c.beginPath();
+		c.arc(X(r.x), Z(r.z), i ? 6 : 8, 0, T);
+		c.fillStyle = i ? "#ff7d52" : "#d2fc42";
+		c.fill();
+		c.lineWidth = 2.5;
+		c.strokeStyle = "#09121d";
+		c.stroke();
+	}
+}
+function bestLap(t) {
+	let b = 0;
+	try {
+		b = +localStorage.rushKartLap || 0;
+		if (t && (!b || t < b)) {
+			localStorage.rushKartLap = t.toFixed(3);
+			b = t;
+		}
+	} catch {}
+	return b;
+}
+const lapText = (t) => Math.floor(t / 60) + ":" + (t % 60).toFixed(2).padStart(5, "0");
+const kartBump = (k) => {
+	if (k > 1.6) {
+		jumps$.impactSound?.(clamp(k / 16));
+		hapticPulse(clamp(.18 + k * .035), clamp(.2 + k * .05), 90 + k * 9, 2);
+	}
+};
+{
+	const s = document.createElement("style");
+	s.textContent = `#dragHud #kartMap{position:absolute;left:auto;top:auto;right:3%;bottom:7%;width:min(230px,26vw);height:auto;display:none;filter:drop-shadow(0 2px 7px #000a)}#dragHud.kart #kartMap{display:block}#dragHud.kart .dragPanel{left:3%;transform:none;width:min(250px,30vw)}#dragHud.kart #raceStandings{left:3%;top:15%;transform:none;text-align:left;white-space:pre-line;min-width:150px;font-size:13px;line-height:1.7;border:0;border-left:3px solid var(--lime,#d2fc42);background:linear-gradient(110deg,#050f1edb,#09121d84)}.touch #dragHud.kart .dragPanel{left:50%;transform:translateX(-50%);width:min(200px,28vw)}.touch #dragHud #kartMap{right:3%;top:16%;bottom:auto;width:min(130px,20vw)}.touch #dragHud.kart #raceStandings{font-size:10px;line-height:1.45;padding:5px 9px;min-width:0;top:22%}@media(max-height:520px){#dragHud.kart #raceStandings{top:22%;font-size:10px;line-height:1.4;padding:5px 9px;min-width:0}#dragHud.kart .dragPanel{padding:5px 10px;width:min(190px,28vw)}#dragHud #kartMap{width:min(150px,20vw)}}`;
+	document.head.append(s);
+	const c = document.createElement("canvas");
+	c.id = "kartMap";
+	c.width = 400;
+	c.height = 270;
+	c.setAttribute("aria-label", "Map of the kart track");
+	$("dragHud").append(c);
+}
+
 // src/play/drag-and-kart.js
 const dragAndKart$ = {
 	get onlineRoom() {
@@ -45254,46 +47858,98 @@ function aiInput(p, t) {
 		shift: p.g < 7 && p.shift <= 0 && p.v / dragLimits[p.g - 1] > (p.aiShift ?? .933)
 	};
 }
-const KART_LAP = 368;
+const KART_LAP = KART.len;
 function kartControls(dt) {
 	let pad = dragPads()[0], axis = padAxis(pad, 0);
 	let key = +!!(keys.KeyD || keys.ArrowRight) - +!!(keys.KeyA || keys.ArrowLeft);
 	let manual = axis || padInput.axis || 0;
+	const hand = !!(keys.ShiftLeft || keys.ShiftRight || keys.Space || touchHeld.ShiftLeft || padButton(pad, 2) > .4 || padButton(pad, 0) > .4);
 	return {
-		gas: max(+!!(keys.KeyW || touchHeld.KeyW), padButton(pad, 7)),
-		brake: max(+!!(keys.KeyS || touchHeld.KeyS), padButton(pad, 6)),
-		steer: clamp(key || manual || gyroSteer(dt), -1, 1)
+		gas: max(+!!(keys.KeyW || keys.ArrowUp || touchHeld.KeyW), padButton(pad, 7)),
+		brake: max(+!!(keys.KeyS || keys.ArrowDown || touchHeld.KeyS), padButton(pad, 6)),
+		steer: clamp(key || manual || gyroSteer(dt), -1, 1),
+		keys: !!key,
+		slide: hand
 	};
 }
-function advanceKart(p, input, dt, clock) {
-	if (p.finish !== null) {
-		p.v = max(0, p.v - 8 * dt);
-		return;
+const KART_SKILL = [[
+	.86,
+	.9,
+	.87,
+	.91,
+	.84
+], [
+	.92,
+	.955,
+	.93,
+	.965,
+	.9
+]];
+function kartTick(dt) {
+	const ps = race.p, me = ps[0], go = race.clock >= 0, laps = raceMissions[race.event].laps;
+	for (const r of ps) {
+		r.feedbackTime = max(0, r.feedbackTime - dt);
+		let input;
+		if (r.i === 0 && r.finish === null) {
+			input = kartControls(dt);
+			if (!go) {
+				r.throttle = input.gas;
+				r.steer = ease(r.steer, input.steer, 10, dt);
+				r.wheel = ease(r.wheel, r.steer * .35, 12, dt);
+				continue;
+			}
+			if (!r.launch && input.gas > .1) {
+				r.launch = 1;
+				r.boost = race.clock < .25 ? .75 : 0;
+				r.feedback = race.clock < .25 ? "PERFECT START" : race.clock < .6 ? "GOOD START" : "GO";
+				r.feedbackTime = 1.1;
+			}
+		} else {
+			if (!go || race.clock < r.aiDelay) continue;
+			input = kartMind(r, ps, dt, r.skill * (r.finish !== null ? .8 : 1) * (r.i && me.finish === null ? 1 + clamp((me.s - r.s) / 900, -.03, .03) : 1));
+		}
+		if (r.boost > 0) {
+			r.boost -= dt;
+			const k = 5 * dt;
+			r.vx += sin(r.a) * k;
+			r.vz -= cos(r.a) * k;
+		}
+		const old = r.s;
+		driveKart(r, input, dt, r.i ? r.skill : 1);
+		if (r.i === 0) {
+			if (r.hit) kartBump(r.hit);
+			if (r.wrong > 1.2) {
+				r.feedback = "WRONG WAY";
+				r.feedbackTime = .3;
+			}
+		}
+		const lap = Math.floor(r.s / KART_LAP), t = race.clock - dt + dt * clamp((lap * KART_LAP - old) / max(.001, r.s - old));
+		if (lap > r.lap) {
+			if (lap > 0) {
+				r.last = t - r.lapAt;
+				if (!r.best || r.last < r.best) r.best = r.last;
+				if (r.i === 0) {
+					const was = bestLap(), now = bestLap(r.last);
+					r.feedback = (now < was || !was ? "BEST LAP  " : "LAP  ") + lapText(r.last);
+					r.feedbackTime = 3;
+				}
+			}
+			r.lap = lap;
+			r.lapAt = lap ? t : 0;
+			if (r.finish === null && r.s >= race.length) {
+				r.finish = t;
+				r.feedback = "FINISHED";
+				r.feedbackTime = 8;
+				if (r.i === 0) hapticPulse(.48, .65, 220, 2);
+			} else if (r.i === 0 && lap === laps - 1) {
+				r.feedback = "LAST LAP";
+				r.feedbackTime = 2.4;
+			}
+		}
 	}
-	p.feedbackTime = max(0, p.feedbackTime - dt);
-	if (clock < 0) {
-		p.throttle = input?.gas || 0;
-		return;
-	}
-	let ai = !input, gas = ai ? 1 : clamp(input.gas), brake = ai ? 0 : clamp(input.brake), target = ai ? p.targetSpeed || 27 : 34;
-	p.throttle = gas;
-	let off = max(0, abs(p.lane) - 4), acc = gas * (ai ? 10 : 11.5) - brake * 19 - .48 - .008 * p.v * p.v - off * 5.2;
-	p.v = clamp(p.v + acc * dt, 0, target - off * 4);
-	if (ai) p.lane = ease(p.lane, p.targetLane, 2.7, dt);
-	else p.lane = clamp(p.lane + (input.steer * p.v * .24 - p.lane * .65 + p.v * p.v * 45e-5) * dt, -6, 6);
-	let old = p.s;
-	p.s += p.v * dt;
-	p.displayS = p.s;
-	p.spin = (p.spin - p.v * dt / .21) % T;
-	p.rpm = .2 + .8 * p.v / 34;
-	p.g = 1;
-	if (p.s >= race.length) {
-		p.finish = clock - dt + dt * clamp((race.length - old) / max(.001, p.s - old));
-		p.s = p.displayS = race.length;
-		p.feedback = "FINISHED";
-		p.feedbackTime = 8;
-		if (!ai) hapticPulse(.48, .65, 220, 2);
-	}
+	kartBump(bumpKarts(ps) * .8);
+	kartView.ps = ps;
+	kartView.step(me, dt);
 }
 function startRaceMission(i) {
 	if (!Number.isInteger(i) || !raceMissions[i]) return;
@@ -45304,33 +47960,71 @@ function startRaceMission(i) {
 	race.kart = spec.kind === "kart";
 	race.length = race.kart ? KART_LAP * spec.laps : spec.length;
 	const field = rivalsOf(model, spec.drivers);
-	for (const m of field) if (packInfo[m]) queuePack(packInfo[m].file);
+	if (!race.kart) {
+		for (const m of field) if (packInfo[m]) queuePack(packInfo[m].file);
+	}
 	race.clock = -4.1;
 	race.p = Array.from({ length: spec.drivers }, (_, j) => {
 		let r = racer(j, j === 0 ? model : field[(j - 1) % field.length], j === 0 ? paint : (j * 2 + i) % colors.length);
+		if (spec.kind === "kart") {
+			const slot = [
+				3,
+				0,
+				1,
+				2,
+				4,
+				5
+			][j];
+			placeKart(r, -5 - slot * 4.5 - 1.2, slot % 2 ? 1.9 : -1.9);
+			Object.assign(r, {
+				lap: -1,
+				lapAt: 0,
+				last: 0,
+				best: 0,
+				skill: KART_SKILL[i === raceMissions.length - 1 ? 1 : 0][(j || 1) - 1],
+				habit: j ? (j % 3 - 1) * .35 : 0,
+				aiDelay: j ? .1 + j * 7 % 5 * .045 : 0
+			});
+			return r;
+		}
 		r.lane = j === 0 ? 0 : (j % 2 ? 1 : -1) * (1 + Math.floor(j / 2) * .65);
 		r.targetLane = r.lane;
 		r.targetSpeed = 25.8 + i * .28 + j % 3 * .85 + j * 7 % 4 * .3;
 		r.aiDelay = .07 + j % 4 * .035;
 		r.aiShift = .905 + j % 3 * .022;
 		r.aiEdge = .24 + i % 4 * .12 + j % 3 * .045;
-		if (spec.kind === "kart" && j) r.s = r.displayS = Math.ceil(j / 2) * 2.2;
 		return r;
 	});
 	race.aiDelay = .09 + min(i, 3) * .025;
+	if (race.kart) {
+		kartView.ps = race.p;
+		kartView.reset(race.p[0]);
+	}
 	$("dragHud").classList.toggle("kart", race.kart);
+	$("dragTop").querySelector("small").textContent = race.kart ? "AURA WORLD / KARTS" : "AURA WORLD / DRAG";
 	$("dragModeLabel").textContent = spec.name.toUpperCase() + " · " + spec.drivers + " DRIVERS";
 	$("dragResult").querySelector("small").textContent = spec.kind === "kart" ? spec.laps + " LAP KART RACE / RESULTS" : spec.length + " M DRAG / RESULTS";
 	$("dragRacer2").hidden = true;
-	$("dragHelp").textContent = race.kart ? "STEER A / D or left stick  ·  GAS W / RT  ·  BRAKE S / LT" : "HOLD W / RT  ·  SHIFT SPACE / A IN GREEN ZONE";
+	$("dragHelp").textContent = race.kart ? "STEER A / D or left stick  ·  GAS W / RT  ·  BRAKE S / LT  ·  SLIDE Shift / X  ·  CAMERA C / Y" : "HOLD W / RT  ·  SHIFT SPACE / A IN GREEN ZONE";
 	$("raceStandings").hidden = false;
 	updateEventHUD();
 }
 function updateEventHUD() {
 	let p = race.p[0], place = 1 + race.p.slice(1).filter((r) => r.s > p.s).length;
 	$("dragRacer1").querySelector(".dragDriver").textContent = "YOU · " + place + " / " + race.p.length;
-	$("dragRacer1").querySelector(".dragShift").textContent = race.kart ? race.clock < 0 ? "READY TO RACE" : "LAP " + min(race.laps || raceMissions[race.event].laps, 1 + Math.floor(p.s / KART_LAP)) + " / " + raceMissions[race.event].laps : p.feedbackTime > 0 ? p.feedback : "SHIFT IN GREEN ZONE";
-	$("raceStandings").textContent = race.p.slice().sort((a, b) => b.s - a.s).map((r, j) => j + 1 + ". " + (r.i === 0 ? "YOU" : race.kind === "kart" || race.event !== undefined && raceMissions[race.event]?.kind === "kart" ? "AI " + r.i : rivalName(r)) + " " + Math.floor(r.s) + "m").join("   ·   ");
+	$("dragRacer1").querySelector(".dragShift").textContent = race.kart ? race.clock < 0 ? "READY TO RACE" : p.feedbackTime > 0 ? p.feedback : "LAP " + min(race.laps || raceMissions[race.event].laps, max(1, 1 + Math.floor(p.s / KART_LAP))) + " / " + raceMissions[race.event].laps : p.feedbackTime > 0 ? p.feedback : "SHIFT IN GREEN ZONE";
+	if (race.kart) {
+		const best = bestLap(), l = race.p.slice().sort((a, b) => (a.finish ?? 1e9) - (b.finish ?? 1e9) || b.s - a.s), me = p;
+		$("dragRacer1").querySelector(".dragDriver").textContent = "YOU · " + (l.indexOf(me) + 1) + " / " + l.length;
+		$("dragRacer1").querySelector(".dragGap").textContent = (p.last ? "LAST " + lapText(p.last) + "  ·  " : "") + (best ? "BEST " + lapText(best) : "NO BEST LAP YET");
+		$("raceStandings").textContent = l.map((r, j) => {
+			const gap = r.s - me.s;
+			return j + 1 + "  " + (r.i ? "DRIVER " + r.i : "YOU") + (r === me ? "" : "  " + (gap >= 0 ? "-" : "+") + (abs(gap) / max(9, me.v)).toFixed(1));
+		}).join("\n");
+		kartMap(race);
+		return;
+	}
+	$("raceStandings").textContent = race.p.slice().sort((a, b) => b.s - a.s).map((r, j) => j + 1 + ". " + (r.i === 0 ? "YOU" : race.kind === "kart" || race.event !== undefined && raceMissions[race.event]?.kind === "kart" ? "DRIVER " + r.i : rivalName(r)) + " " + Math.floor(r.s) + "m").join("   ·   ");
 }
 function startDrag(kind = "solo", models, paints) {
 	ensureOwned();
@@ -45348,6 +48042,7 @@ function startDrag(kind = "solo", models, paints) {
 	$("onlineLobby").hidden = true;
 	$("raceStandings").hidden = true;
 	$("dragHud").classList.remove("kart");
+	$("dragTop").querySelector("small").textContent = "AURA WORLD / DRAG";
 	$("dragResult").querySelector("small").textContent = "1 KM DRAG / RESULTS";
 	$("dragHud").classList.toggle("split", kind === "local");
 	$("dragRacer2").hidden = kind !== "local";
@@ -45394,10 +48089,8 @@ function dragTick(dt) {
 		if (q.finish === null) q.displayS = ease(q.displayS, min(q.s + q.v * .2, race.length), 8, dt);
 		else q.displayS = ease(q.displayS, race.length, 8, dt);
 	} else if (race.kind === "event") {
-		if (race.kart) {
-			advanceKart(ps[0], kartControls(dt), dt, race.clock);
-			for (let i = 1; i < ps.length; i++) advanceKart(ps[i], null, dt, race.clock);
-		} else {
+		if (race.kart) kartTick(dt);
+		else {
 			advanceRacer(ps[0], raceControls(0), dt, race.clock);
 			for (let i = 1; i < ps.length; i++) advanceRacer(ps[i], aiInput(ps[i], race.clock), dt, race.clock, true);
 		}
@@ -45411,11 +48104,22 @@ function dragTick(dt) {
 	state$.throttle = p.throttle;
 	state$.drift = state$.boost = 0;
 	nitroFx.S.on = nitroFx.S.kick = 0;
+	if (race.kart) {
+		if (ps[0].finish !== null) {
+			race.finishClock += dt;
+			if (race.finishClock > 3.2 || ps.every((p) => p.finish !== null)) {
+				for (const r of ps) r.finish ??= race.clock + max(0, race.length - r.s) / 21;
+				finishDrag();
+				return;
+			}
+		} else if (race.clock > 110 * raceMissions[race.event].laps) finishDrag();
+		return;
+	}
 	if (ps.some((p) => p.finish !== null)) {
 		race.finishClock += dt;
 		if (ps.every((p) => p.finish !== null) || race.finishClock > 45) finishDrag();
 	}
-	if (race.clock > (race.kart ? 180 : 90)) finishDrag();
+	if (race.clock > 90) finishDrag();
 }
 function dragPanel(i, p) {
 	const box = $("dragRacer" + (i + 1));
@@ -45482,8 +48186,8 @@ function finishRaceMission() {
 	$("dragResult").hidden = false;
 	$("dragResultTitle").textContent = success ? "MISSION COMPLETE" : race.p[0].finish === null ? "RACE ENDED" : "FINISHED " + place + " / " + race.p.length;
 	$("dragResultGap").textContent = success ? "PLACE " + place + " / " + race.p.length + " · +$" + reward.toLocaleString() : "FINISH TOP " + spec.goal + " TO EARN $" + spec.reward.toLocaleString();
-	$("dragResult1").textContent = sorted.map((r, j) => j + 1 + ". " + (r.i === 0 ? "YOU" : race.kind === "kart" || race.event !== undefined && raceMissions[race.event]?.kind === "kart" ? "AI " + r.i : rivalName(r)) + " " + (r.finish === null ? "DNF" : r.finish.toFixed(2) + " S")).slice(0, 3).join("  ·  ");
-	$("dragResult2").textContent = sorted.slice(3).map((r, j) => j + 4 + ". " + (r.i === 0 ? "YOU" : race.kind === "kart" || race.event !== undefined && raceMissions[race.event]?.kind === "kart" ? "AI " + r.i : rivalName(r)) + " " + (r.finish === null ? "DNF" : r.finish.toFixed(2) + " S")).join("  ·  ");
+	$("dragResult1").textContent = sorted.map((r, j) => j + 1 + ". " + (r.i === 0 ? "YOU" : race.kind === "kart" || race.event !== undefined && raceMissions[race.event]?.kind === "kart" ? "DRIVER " + r.i : rivalName(r)) + " " + (r.finish === null ? "DNF" : r.finish.toFixed(2) + " S")).slice(0, 3).join("  ·  ");
+	$("dragResult2").textContent = sorted.slice(3).map((r, j) => j + 4 + ". " + (r.i === 0 ? "YOU" : race.kind === "kart" || race.event !== undefined && raceMissions[race.event]?.kind === "kart" ? "DRIVER " + r.i : rivalName(r)) + " " + (r.finish === null ? "DNF" : r.finish.toFixed(2) + " S")).join("  ·  ");
 	$("dragRetry").textContent = "Race again";
 }
 function dragRetry() {
@@ -45781,115 +48485,6 @@ for (let s of [-1, 1]) {
 	for (let z = -5; z > -1160; z -= 8) box$1(s * 8.674, .756, z, .12, .083, 5.49, accent, 56);
 }
 const dragTrack = mesh();
-const KART_RADIUS_X = 72, KART_RADIUS_Z = 45;
-function kartPose(r) {
-	let t = r.displayS % KART_LAP / KART_LAP * T, dx = KART_RADIUS_X * cos(t), dz = KART_RADIUS_Z * sin(t), len = hypot(dx, dz), nx = -dz / len, nz = dx / len;
-	return {
-		x: KART_RADIUS_X * sin(t) + nx * r.lane,
-		z: -KART_RADIUS_Z * cos(t) + nz * r.lane,
-		a: Math.atan2(dx, -dz),
-		dx: dx / len,
-		dz: dz / len
-	};
-}
-function kartEdge(t, w) {
-	let dx = KART_RADIUS_X * cos(t), dz = KART_RADIUS_Z * sin(t), len = hypot(dx, dz);
-	return [KART_RADIUS_X * sin(t) - dz / len * w, -KART_RADIUS_Z * cos(t) + dx / len * w];
-}
-box$1(0, -.13, 0, 208, .17, 150, 4875591, 40);
-for (let i = 0; i < 192; i++) {
-	let t = i * T / 192, u = (i + 1) * T / 192;
-	let a = kartEdge(t, -5.6), b = kartEdge(t, 5.6), c = kartEdge(u, 5.6), d = kartEdge(u, -5.6);
-	quad$1([
-		a[0],
-		.015,
-		a[1]
-	], [
-		b[0],
-		.015,
-		b[1]
-	], [
-		c[0],
-		.015,
-		c[1]
-	], [
-		d[0],
-		.015,
-		d[1]
-	], 3159868, 15);
-	for (let edge of [-5.7, 5.7]) {
-		let p = kartEdge(t, edge), q = kartEdge(u, edge);
-		rod([
-			p[0],
-			.12,
-			p[1]
-		], [
-			q[0],
-			.12,
-			q[1]
-		], .11, i % 8 < 4 ? 0xf2f3ed : 0xd43c2c, 35, 4);
-	}
-	if (i % 8 === 0) {
-		let p = kartEdge(t, 0), q = kartEdge(u, 0);
-		box$1(p[0], .038, p[1], .12, .024, .8, 0xe8e2c2, 35);
-	}
-}
-for (let j = -5; j <= 5; j++) {
-	let p = kartEdge(0, j);
-	box$1(p[0], .04, p[1], .85, .03, .54, j % 2 ? 2239021 : 0xf5f2de, 35);
-}
-const kartTrack = mesh();
-function kartBody() {
-	let shell = 0xe63c1f, black = 1382685, metal = 0xa5afb6;
-	box$1(0, .24, 0, 1.13, .12, 1.52, black, 35);
-	box$1(0, .38, -.53, .69, .18, .65, shell, 1);
-	box$1(0, .38, .52, .79, .16, .37, shell, 1);
-	box$1(0, .52, .11, .48, .25, .45, 2698035, 35);
-	for (let side of [-1, 1]) {
-		box$1(side * .63, .28, .04, .15, .1, 1.38, metal, 3);
-		for (let z of [-.53, .54]) {
-			rod([
-				side * .61,
-				.22,
-				z
-			], [
-				side * .88,
-				.22,
-				z
-			], .22, black, 35, 20);
-			rod([
-				side * .89,
-				.22,
-				z
-			], [
-				side * .9,
-				.22,
-				z
-			], .115, 0xb6b9bb, 3, 16);
-		}
-		rod([
-			side * .37,
-			.51,
-			.45
-		], [
-			side * .37,
-			.72,
-			.15
-		], .025, metal, 3, 8);
-	}
-	rod([
-		0,
-		.7,
-		-.02
-	], [
-		0,
-		.7,
-		.02
-	], .25, black, 35, 20);
-	box$1(0, .77, .12, .28, .27, .3, 2435377, 35);
-	return mesh();
-}
-const kartCar = kartBody();
 for (let p of sprintLights) glare(...p);
 const stripLights = mesh();
 for (let i = 0; i < 3; i++) {
@@ -47366,7 +49961,7 @@ function pixelScale() {
 // src/play/drag-view.js
 function renderDrag(time) {
 	if (race.kart) {
-		renderKart(time);
+		kartFrame(time, race, render);
 		return;
 	}
 	atmosphere(true);
@@ -47516,118 +50111,6 @@ let raceSeedN = 0;
 function raceSeed36(r) {
 	if (!raceSeeds.has(r)) raceSeeds.set(r, ++raceSeedN);
 	return raceSeeds.get(r);
-}
-function renderKart(time) {
-	atmosphere(true);
-	let res = pixelScale();
-	let w = Math.max(1, Math.floor(innerWidth * res)), h = Math.max(1, Math.floor(innerHeight * res));
-	if (cv.width !== w || cv.height !== h) {
-		cv.width = w;
-		cv.height = h;
-	}
-	let player = kartPose(race.p[0]), eye = [
-		player.x - player.dx * 8,
-		3.3,
-		player.z - player.dz * 8
-	], target = [
-		player.x + player.dx * 10,
-		.7,
-		player.z + player.dz * 10
-	];
-	let f = unit(sub(target, eye)), right = unit(cross(f, [
-		0,
-		1,
-		0
-	])), up = cross(right, f), aspect = w / h, lens = 1.75;
-	const size = [w, h];
-	function scene(reflect, stage = 0) {
-		uni("passData", stage, depthSize, 0, 0);
-		uni("eye", ...eye);
-		uni("fwd", ...f);
-		uni("side", ...right);
-		uni("up", ...up);
-		uni("lens", lens / aspect, lens, 0, 0);
-		uni("viewInfo", ...size, 0, -1);
-		uni("driver", 0, 0, 0, race.p[0].v);
-		uni("clockState", time, 0, 0, 0);
-		uni("bodyMotion", 0, 0, 0, 0);
-		uni("airRotation", 0, 0, 0, 0);
-		kartTrack();
-		for (let r of race.p) {
-			let o = kartPose(r);
-			if (hypot(o.x - player.x, o.z - player.z) > 130) continue;
-			if (stage === 0) shadow(o.x, .02, o.z, o.a);
-			uni("action", r.spin, 0, 0, 0);
-			kartCar(o.x, 0, o.z, o.a, colors[r.paint]);
-		}
-		if (stage === 0) background();
-	}
-	probe((_, stage, faceNum) => {
-		const aim = axes[faceNum];
-		uni("passData", stage, depthSize, faceNum, 0);
-		uni("eye", player.x, 1.6, player.z);
-		uni("fwd", ...aim);
-		uni("side", ...cross(aim, north[faceNum]));
-		uni("up", ...north[faceNum]);
-		uni("lens", 1, 1, 0, 0);
-		uni("viewInfo", 384, 384, 0, -1);
-		uni("driver", 0, 0, 0, 0);
-		uni("clockState", time, 0, 0, 0);
-		uni("bodyMotion", 0, 0, 0, 0);
-		uni("airRotation", 0, 0, 0, 0);
-		uni("action", 0, 0, 0, 0);
-		kartTrack();
-		background();
-	});
-	sunPass(scene);
-	if (compact) {
-		gl.viewport(0, 0, w, h);
-		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-		scene(false);
-		snowFx.draw({
-			eye,
-			origin: [
-				0,
-				0,
-				0
-			],
-			time,
-			size: [w, h]
-		});
-		return;
-	}
-	for (let j = 0; j < 3; j++) pipe.put(j, 0, 0, 0, 0);
-	pipe.begin(0, 0, w, h, {
-		eye,
-		side: right,
-		up,
-		fwd: f,
-		lens: [
-			lens / aspect,
-			lens,
-			0,
-			0
-		]
-	}, [
-		0,
-		0,
-		0
-	], time);
-	size[0] = pipe.w;
-	size[1] = pipe.h;
-	scene(false);
-	pipe.compose(false);
-	uni("viewInfo", pipe.w, pipe.h, 0, -1);
-	flushGlass();
-	pipe.finish({
-		over: (o) => snowFx.draw({
-			...o,
-			time
-		}),
-		blur: mbSpeed(race.p[0].v),
-		exposure: rigNow.exp,
-		sat: rigNow.sat
-	});
 }
 
 // src/play/drag-online.js
@@ -47825,8 +50308,8 @@ function drawMap(full) {
 		for (let i = 0; i < 72; i++) {
 			const a = i / 72 * T;
 			let r = 300;
-			while (r < 1100 && rlCoast(RX + r * cos(a), RZ + r * sin(a)) < 0) r += 8;
-			c.lineTo(RX + r * cos(a), RZ + r * sin(a));
+			while (r < 1100 && rlCoast(RX$1 + r * cos(a), RZ$1 + r * sin(a)) < 0) r += 8;
+			c.lineTo(RX$1 + r * cos(a), RZ$1 + r * sin(a));
 		}
 		c.closePath();
 		c.fill();
@@ -51891,8 +54374,31 @@ function shot(k, g, rate = 1, pan = 0) {
 	} else n.connect(a).connect(volume);
 	n.start();
 }
+const kartVoice = {
+	mix: [{
+		bank: "f6",
+		scale: 1.18
+	}],
+	red: 9800,
+	pops: 3,
+	popLoud: .4,
+	crack: .25,
+	whine: 3,
+	drive: 2.1,
+	eq: [
+		-7,
+		520,
+		1,
+		5,
+		2900,
+		.9,
+		6,
+		2,
+		.9
+	]
+}, voiceOf = () => dragging() && race?.kart ? "kart" : model;
 async function voiceCar() {
-	const s = soundBox, id = model, c = voices36[id] || voices36[3];
+	const s = soundBox, id = voiceOf(), c = id === "kart" ? kartVoice : voices36[id] || voices36[3];
 	if (!s.node || s.car === id) return;
 	s.car = id;
 	for (const m of c.mix) if (!s.banks.has(m.bank)) {
@@ -51950,10 +54456,17 @@ function soundStep(dt) {
 		return;
 	}
 	if (!s.node) return;
-	if (s.car !== model) voiceCar();
+	if (s.car !== voiceOf()) voiceCar();
 	let rpm = chassis.rpm, gas = throttle, load = gas * (chassis.limiter > 0 ? .18 : 1) * (chassis.shift > 0 && chassis.shifting > 0 ? .24 : 1), spool = chassis.spool, ground = hypot(v, touring() ? chassis.vy : 0), wheel = abs(chassis.wheels[2].w) / 6.283, shifted = chassis.shift > s.shift && chassis.shifting > 0;
 	s.shift = chassis.shift;
-	if (race2) {
+	if (race2 && race?.kart) {
+		const p = race.p[0];
+		rpm = ease(s.kartRpm || 2e3, (race.clock < 0 ? .2 + .6 * gas : clamp(.24 + .76 * abs(p.v) / 31.5 + (p.slide > .4 ? .05 : 0))) * kartVoice.red, 9, dt);
+		s.kartRpm = rpm;
+		load = gas;
+		spool = 0;
+		wheel = abs(p.v) / 1.04;
+	} else if (race2) {
 		const g = max(1, gear), top = dragLimits[g - 1] || 60;
 		rpm = clamp(.24 + .78 * abs(v) / top, .16, 1.02) * d.red;
 		if (abs(v) < 1) rpm = d.red * (.14 + .5 * gas);
@@ -52048,7 +54561,7 @@ function soundStep(dt) {
 		}
 	}
 	if (s.tyre) {
-		const w = chassis.wheels, slide = airborne || race2 ? race2 ? clamp(.9 - v / 9) * gas * .7 * +(v > .3) : 0 : surface ? 0 : max(w[0].skid * .7, w[1].skid * .7, w[2].skid, w[3].skid, donutMix, .6 * brake * clamp((v - 5) / 14)), q = clamp((ground + chassis.burn * 9) / 9), hard = clamp((slide - .42) * 2.1);
+		const w = chassis.wheels, slide = airborne || race2 ? race?.kart ? race.p[0].slide * .95 * (1 - race.p[0].rough) : race2 ? clamp(.9 - v / 9) * gas * .7 * +(v > .3) : 0 : surface ? 0 : max(w[0].skid * .7, w[1].skid * .7, w[2].skid, w[3].skid, donutMix, .6 * brake * clamp((v - 5) / 14)), q = clamp((ground + chassis.burn * 9) / 9), hard = clamp((slide - .42) * 2.1);
 		set(s.tyre.scrub[1].gain, clamp(slide * 1.6) * (1 - .55 * hard) * q * .52, .035);
 		set(s.tyre.squeal[1].gain, hard * q * .5, .035);
 		set(s.tyre.roar[1].gain, slide * q * (.18 + .3 * chassis.burn), .05);
@@ -52293,6 +54806,7 @@ function command(k) {
 		if (k === "Escape") dragTogglePause();
 		else if (k === "KeyB") dragExit();
 		else if (k === "KeyR") dragRetry();
+		else if (k === "KeyC" && race?.kart) kartView.cam = (kartView.cam + 1) % 4;
 		return;
 	}
 	if (atlas) {
@@ -52526,6 +55040,9 @@ function controls() {
 		let pauseDown = button(9) > .5, exitDown = button(1) > .5;
 		if (pauseDown && !held[9]) dragTogglePause();
 		if (exitDown && !held[1]) dragExit();
+		const lookDown = button(3) > .5;
+		if (lookDown && !held[3] && race?.kart) kartView.cam = (kartView.cam + 1) % 4;
+		held[3] = lookDown;
 		held[9] = pauseDown;
 		held[1] = exitDown;
 		return;
@@ -54541,7 +57058,7 @@ function clearView(ex, ez, time) {
 		}
 		if (a <= b && a < free) free = a;
 	}
-	free = max(.22, free);
+	free = max(.1, free);
 	const dt = clamp(time - s.t, 0, .1);
 	s.t = time;
 	return s.free = min(free, s.free + (1 - s.free) * (1 - Math.exp(-dt * 3)) + .02 * dt);
@@ -54554,6 +57071,8 @@ function render(time) {
 	}
 	if (mode && !street.on) leave();
 	else if (!mode && streetFrame(time, render)) return;
+	if (!compact) grass36.collect();
+	const kart = kartView.on ? kartView.look(time) : null;
 	const show = street.on;
 	atmosphere();
 	let aspect = view36 ? view36.w / view36.h : innerWidth / innerHeight, res = pixelScale();
@@ -54572,7 +57091,8 @@ function render(time) {
 		(model === 3 ? 1.058 : 1.71) + lift + (inspectMode ? 0 : .085 * sin(time * .56)),
 		cos(az) * 9.45
 	];
-	if (touring() && !show) {
+	if (kart) eye = kart.eye;
+	else if (touring() && !show) {
 		let jumpCam = airborne ? min(1.6, max(0, carY - groundAt(px, pz)) * .38) : 0;
 		let d = eye[2] + donutMix * .55 + jumpCam + chase.back + .35 * chassis.slide - .35 * chase.fov, a = camDir + orbit;
 		if (foot36) {
@@ -54616,7 +57136,7 @@ function render(time) {
 		1.35,
 		ME[1] + 4.75 * cos(.92)
 	];
-	let f = unit(sub(posing ? [
+	let f = unit(sub(kart ? kart.to : posing ? [
 		ME[0],
 		.93,
 		ME[1]
@@ -54648,14 +57168,14 @@ function render(time) {
 		0,
 		1,
 		0
-	])), up = cross(right, f), lens = shooting ? min(2.67, aspect * 2.32) : mode && !show ? (1.84 - .36 * chase.fov - zoom * .28 - .11 * nitroFx.S.kick * nitroFx.S.calm) * min(1, aspect * 1.45) : (show ? streetEye.lens : 1) * inspectZoom * (inspectMode ? min(6.22, aspect * 3.43) : min(4.96, aspect * (small ? 3.04 : 2.34)));
+	])), up = cross(right, f), lens = kart ? kart.lens * min(1, aspect * 1.45) : shooting ? min(2.67, aspect * 2.32) : mode && !show ? (1.84 - .36 * chase.fov - zoom * .28 - .11 * nitroFx.S.kick * nitroFx.S.calm) * min(1, aspect * 1.45) : (show ? streetEye.lens : 1) * inspectZoom * (inspectMode ? min(6.22, aspect * 3.43) : min(4.96, aspect * (small ? 3.04 : 2.34)));
 	if (drv36) {
 		f = drv36.f;
 		right = unit(cross(f, drv36.u));
 		up = cross(right, f);
 		lens = (drv36.f1 ? 1.5 : 1.62) * min(1, aspect * 1.45) - .1 * chase.fov - .07 * nitroFx.S.kick * nitroFx.S.calm;
 	}
-	if (touring() && !shooting && abs(chase.roll) > 1e-4) {
+	if (touring() && !kart && !shooting && abs(chase.roll) > 1e-4) {
 		const tilt = chase.roll, c = cos(tilt), n = sin(tilt), r0 = right;
 		right = r0.map((q, i) => q * c + up[i] * n);
 		up = up.map((q, i) => q * c - r0[i] * n);
@@ -54760,8 +57280,14 @@ function render(time) {
 			}
 		}
 		if (probeView) return;
-		if ((mode || !studio) && !depth && !reflect && (!touring() || F0 || !surface && rampAt(px, pz) < .15 && !airborne)) shadow(x + ox, oy, oz, a);
+		if (!kart && (mode || !studio) && !depth && !reflect && (!touring() || F0 || !surface && rampAt(px, pz) < .15 && !airborne)) shadow(x + ox, oy, oz, a);
 		if (sunCull && sunCull.i) return;
+		if (kart) {
+			kartView.draw(depth, reflect);
+			if (compact) flushGlass();
+			if (!depth && (compact || glowPass)) emitLights(() => cityLights(-px, -carY, -pz));
+			return;
+		}
 		if (!compact && (foot36 || !mode)) drawMe(reflect, depth);
 		if (!compact && mode === 1 && online()) drawWalkers(depth || reflect ? 60 : 240);
 		uni("airRotation", ...airPose, airborne ? 1 : 0);
@@ -54881,7 +57407,7 @@ function render(time) {
 	}, lampAt36 = (fx, u, h, z) => {
 		if (mode === 1) lamps36.push(spot36(fx, u, h, z));
 	};
-	for (let s of F0 ? [] : [-1, 1]) {
+	for (let s of F0 || kart ? [] : [-1, 1]) {
 		let Z = model >= 4 ? 2.3 : model == 2 ? 2.309 : model ? 2.3 : 2.43;
 		function fx(fn, u, y, z, size) {
 			let b = s * u;
@@ -54936,7 +57462,7 @@ function render(time) {
 		lampAt36(fx, .7, .732, Z - .03);
 		if (nitroFx.S.on) for (let i of model ? [.09] : [.44, .59]) jetAt36(fx, i, .214, Z + .06, .1);
 	}
-	if (mode === 1 && !shooting) nitroFx.draw({
+	if (mode === 1 && !shooting && !kart) nitroFx.draw({
 		jets: jets36,
 		tails: lamps36,
 		pose: {
@@ -54967,7 +57493,7 @@ function render(time) {
 		lights: crewLights(),
 		arrows: guide36()
 	});
-	if (mode === 1) crashFx.draw();
+	if (mode === 1 && !kart) crashFx.draw();
 	if (mode === 2 && hit > .01) {
 		for (let j = 0; j < 16; j++) {
 			let t = (time * 2.4 + j * .164) % 1, d = j % 2 ? 1 : -1;
@@ -54976,14 +57502,14 @@ function render(time) {
 		}
 	}
 	gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-	for (let p of dust) smoke(p.x + (.31 + .83 * p.t) * (p.j - .5), (p.y || 0) + .186 + p.t * (.62 + p.j), p.z, 0, Math.floor(min(1, .27 + p.t * 2.45) * 255) * 65536 + Math.floor(max(0, 1 - p.t / (p.life || .68)) * .62 * p.d * 150) * 256 + (p.mud ? 255 : 0));
+	for (let p of kart ? kartView.seen() : dust) smoke$1(p.x + (.31 + .83 * p.t) * (p.j - .5), (p.y || 0) + .186 + p.t * (.62 + p.j), p.z, 0, Math.floor(min(1, .27 + p.t * 2.45) * 255) * 65536 + Math.floor(max(0, 1 - p.t / (p.life || .68)) * .62 * p.d * 150) * 256 + (p.mud ? 255 : 0));
 	gl.depthMask(true);
 	const plume = sub([
 		x - 2.48 * sin(a),
 		.39,
 		2.48 * cos(a)
 	], eye), dot = (q) => q.reduce((r, v, i) => r + v * plume[i], 0);
-	let zc = dot(f), power = mode && !shooting && zc > 1 ? .23 * clamp(v / 35) + 1.5 * nitroFx.S.on : 0;
+	let zc = dot(f), power = mode && !shooting && !kart && zc > 1 ? .23 * clamp(v / 35) + 1.5 * nitroFx.S.on : 0;
 	uni("heat", .5 + .5 * dot(right) * lens / (aspect * zc), .5 + .5 * dot(up) * lens / zc, .17 * lens / zc, power);
 	if (compact) {
 		snowFx.draw({
