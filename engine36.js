@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 1cd7d069a394c511
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check c19e89d111668dfb
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -12664,9 +12664,13 @@ function keyRate36(now, goal, speed, slide) {
 	return r + (8.2 - r) * .55 * slide;
 }
 const brakeHelp = [
-	1.36,
-	1.28,
-	1
+	2.3,
+	2.2,
+	1.45
+], brakeForce = [
+	3.6,
+	3.6,
+	2.5
 ], cornerHelp = [
 	1.28,
 	1.2,
@@ -12848,7 +12852,7 @@ function dynamics(q, d, speed, steering, gas, pedal, hand, surface, dt, road = n
 				torque = Math.min(torque, room * (tc === 2 ? .97 : 1.03));
 			}
 		}
-		let stop = pedal * m * 9.81 * (level < 2 ? 2 : 1.7) * (front ? f + .205 : 1 - f - .205) * .5 * R;
+		let stop = pedal * m * 9.81 * brakeForce[level] * (front ? f + .205 : 1 - f - .205) * .5 * R;
 		if ((assist.abs || f1) && V > 1.2) {
 			const ask = level < 2 ? Math.min(1, Math.max(Math.abs(steering) * (front ? 1 : .85), Math.abs(sy) * .95)) : 0, most = capX * R * (assist.abs === 2 ? .985 : 1.04 - .06 * ask) * Math.sqrt(1 - (near36 ? .8 : .75) * ask * ask);
 			if (stop > most) {
@@ -52044,7 +52048,7 @@ function soundStep(dt) {
 		}
 	}
 	if (s.tyre) {
-		const w = chassis.wheels, slide = airborne || race2 ? race2 ? clamp(.9 - v / 9) * gas * .7 * +(v > .3) : 0 : surface ? 0 : max(w[0].skid * .7, w[1].skid * .7, w[2].skid, w[3].skid, donutMix), q = clamp((ground + chassis.burn * 9) / 9), hard = clamp((slide - .42) * 2.1);
+		const w = chassis.wheels, slide = airborne || race2 ? race2 ? clamp(.9 - v / 9) * gas * .7 * +(v > .3) : 0 : surface ? 0 : max(w[0].skid * .7, w[1].skid * .7, w[2].skid, w[3].skid, donutMix, .6 * brake * clamp((v - 5) / 14)), q = clamp((ground + chassis.burn * 9) / 9), hard = clamp((slide - .42) * 2.1);
 		set(s.tyre.scrub[1].gain, clamp(slide * 1.6) * (1 - .55 * hard) * q * .52, .035);
 		set(s.tyre.squeal[1].gain, hard * q * .5, .035);
 		set(s.tyre.roar[1].gain, slide * q * (.18 + .3 * chassis.burn), .05);
@@ -56621,7 +56625,7 @@ function botsStep(dt) {
 		const gain = lim - b.v;
 		b.flags = 0;
 		if (gain < -.6) {
-			b.v += max(gain, -(d.brakes * 9.81 * .9 + .6125 * d.down * b.v * b.v / d.mass) * dt);
+			b.v += max(gain, -(d.brakes * 9.81 * 1.5 + .6125 * d.down * b.v * b.v / d.mass) * dt);
 			if (gain < -1.4) b.flags = 1;
 		} else b.v += min(gain, max(-2, pullOf(d, b.v) * b.sk * tune * .98) * dt);
 		b.v = max(0, b.v * (1 - abs(b.twist) * dt * .8));
