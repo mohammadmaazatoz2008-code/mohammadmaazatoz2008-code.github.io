@@ -49,7 +49,8 @@
  online();window.addEventListener('offline',online);window.addEventListener('online',online);
 
  // Low-end PCs: on the first start, read the graphics chip and pick lighter settings by itself.
- // 'lite' = the simple renderer; 'light' = full look with Medium, Performance upscaling, no ray reflections.
+ // 'lite' and 'light' = full look with Medium, Performance upscaling, no ray reflections.
+ // A PC never opens in the simple phone graphics by itself: only the player turns Low-end mode on.
  // Settings the player already chose are never overwritten.
  const pcTier=(()=>{
   try{
@@ -67,10 +68,11 @@
     if(localStorage.rushUpscale==null)localStorage.rushUpscale=3;
     if(localStorage.rushRays==null)localStorage.rushRays=0;
    }
-   if(tier==='lite'&&localStorage.rushLite==null)localStorage.rushLite='1';
    return tier
   }catch{return 'full'}
  })();
+ // Earlier versions turned Low-end mode on by themselves on weak PCs. Undo that once.
+ try{if(!localStorage.rushLiteUndone){localStorage.rushLiteUndone='1';if(localStorage.rushPcTier==='lite'&&localStorage.rushLite==='1')localStorage.removeItem('rushLite')}}catch{}
  let liteChoice=null;try{liteChoice=localStorage.rushLite}catch{}
  const phone=isIOS||android;
  const compact=phone||location.search.includes('lite=1')||(!location.search.includes('full=1')&&liteChoice==='1');
@@ -159,7 +161,9 @@
  // Pointer capture keeps pedals held even if a thumb moves past the edge.
  const drive=el('drivePad'),strip=el('stripPad'),rail=el('rail'),knob=el('knob');
  const inputs=new Map(),held=Object.create(null);
- const touch=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0;
+ // Phone controls only for phones and tablets, or where a finger is the main pointer.
+ // A laptop with a touchscreen also has a mouse or touchpad, so it keeps the PC screen.
+ const touch=isIOS||android||matchMedia('(pointer:coarse)').matches&&!matchMedia('(any-pointer:fine)').matches;
  let state='',steerId=null;
  const pad=window.rushPadController={held,touch,axis:0,sync(next,air,city){
   if(next!==state){
