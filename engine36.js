@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check f9ef7d7aa194abce
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 818ff45d4b024b02
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -5212,7 +5212,13 @@ const factoryPaint = [
 	2,
 	11
 ];
-const leftOut = new Set(boot.leaveOut);
+const retired = [
+	5,
+	12,
+	24,
+	111
+];
+const leftOut = new Set([...retired, ...boot.leaveOut]);
 const packInfo = {
 	6: {
 		file: "m720s",
@@ -15249,8 +15255,8 @@ for (let id of [
 await progress("Building traffic…", 62);
 const publicSports = [
 	4,
-	5,
-	6
+	6,
+	7
 ].map((id) => [grandTourer(id, 2), grandTourer(id, true)]);
 const streetCars = [
 	1e3,
@@ -55573,7 +55579,11 @@ try {
 		wallet.activeMission = Number.isInteger(saved.activeMission) ? saved.activeMission : -1;
 	}
 } catch {}
-const giftCar = leftOut.has(12) ? 5 : 12, firstCar = 13;
+const firstCar = 13;
+try {
+	const w = JSON.parse(localStorage.rushCareer), had = [...new Set([...w.retired || [], ...w.owned || []])].filter((i) => retired.includes(i));
+	if (had.length) wallet.retired = had;
+} catch {}
 wallet.damage = {};
 try {
 	const w = JSON.parse(localStorage.rushCareer).damage;
@@ -55876,7 +55886,7 @@ try {
 	newPlayer = !localStorage.rushCareer;
 } catch {}
 if (newPlayer) {
-	wallet.owned.push(giftCar, firstCar);
+	wallet.owned.push(firstCar);
 	queueMicrotask(saveCareer);
 }
 function closeGift() {
@@ -55913,7 +55923,7 @@ function carFilter(k) {
 		"My cars",
 		...new Set(carCat)
 	];
-	$("carCats").innerHTML = kinds.map((n) => "<button class=\"" + (n === carKind ? "on" : "") + "\" aria-pressed=\"" + (n === carKind) + "\" onclick=\"rush.carFilter('" + n + "')\">" + n + " " + (n === "All" ? cars.length - leftOut.size : n === "My cars" ? new Set(wallet.owned).size : carCat.filter((c) => c === n).length) + "</button>").join("");
+	$("carCats").innerHTML = kinds.map((n) => "<button class=\"" + (n === carKind ? "on" : "") + "\" aria-pressed=\"" + (n === carKind) + "\" onclick=\"rush.carFilter('" + n + "')\">" + n + " " + (n === "All" ? cars.length - leftOut.size : n === "My cars" ? new Set(wallet.owned).size : carCat.filter((c, i) => c === n && !leftOut.has(i)).length) + "</button>").join("");
 	const list = carNames.map((n, i) => i).filter((i) => !leftOut.has(i) && (carKind === "All" || (carKind === "My cars" ? wallet.owned.includes(i) : carCat[i] === carKind)) && q.every((w) => (carNames[i] + " " + carCat[i]).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(w.normalize("NFD").replace(/[\u0300-\u036f]/g, "")))).sort((a, b) => carPrices[a] - carPrices[b]);
 	const left = [...Array(cars.length).keys()].filter((i) => !wallet.owned.includes(i) && !leftOut.has(i)), all = left.reduce((t, i) => t + carPrices[i], 0), ba = $("buyAll");
 	if (ba) {
@@ -59611,7 +59621,7 @@ const seenCar = (c) => {
 		model: 3
 	} : leftOut.has(m) ? {
 		...c,
-		model: m === 12 ? 5 : 3
+		model: 3
 	} : c;
 };
 const addPeer = (q) => {
@@ -60829,7 +60839,7 @@ const gridSpot = (R, q, o) => {
 };
 const pickCars = (def, n, seed) => {
 	let q = parseInt(seed.slice(0, 7), 16) || 7;
-	const D = () => (q = Math.imul(q, 1664525) + 0x3c6ef35f >>> 0) / 4294967296, l = def.formula ? [...formulaCars] : carCat.map((c, i) => /Super|Hyper/.test(c) ? i : -1).filter((i) => i >= 0 && i < cars.length && i !== 9 && i !== 12);
+	const D = () => (q = Math.imul(q, 1664525) + 0x3c6ef35f >>> 0) / 4294967296, l = def.formula ? [...formulaCars] : carCat.map((c, i) => /Super|Hyper/.test(c) ? i : -1).filter((i) => i >= 0 && i < cars.length && i !== 9 && !retired.includes(i));
 	return Array.from({ length: n }, () => l.splice(Math.floor(D() * l.length), 1)[0]);
 };
 function trackLeave(toGarage, again) {
@@ -64037,9 +64047,8 @@ const huntPrize = [
 	/Jesko/,
 	/Tourbillon/,
 	/Regera/,
-	/Chiron/,
 	/Valkyrie/
-].map((r) => carNames.findIndex((n) => r.test(n))).filter((i) => i >= 0 && cars[i]);
+].map((r) => carNames.findIndex((n) => r.test(n))).filter((i) => i >= 0 && cars[i] && !leftOut.has(i));
 function huntOpen(c, p) {
 	huntSave.found.push(c[0]);
 	if (huntSave.seek === c[0]) huntSave.seek = "";
@@ -65788,8 +65797,8 @@ const jobList36 = [
 	{
 		id: "h4",
 		type: "hunt",
-		name: "Find the Bugatti Atlantic",
-		car: 111,
+		name: "Find the Aston Martin DB5",
+		car: 49,
 		at: [7420, -1655],
 		hint: "Near the giant wheel by the sea."
 	},
