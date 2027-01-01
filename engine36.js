@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 83ef94a7b59790eb
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check f9ef7d7aa194abce
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -55573,7 +55573,7 @@ try {
 		wallet.activeMission = Number.isInteger(saved.activeMission) ? saved.activeMission : -1;
 	}
 } catch {}
-const giftCar = leftOut.has(12) ? 5 : 12;
+const giftCar = leftOut.has(12) ? 5 : 12, firstCar = 13;
 wallet.damage = {};
 try {
 	const w = JSON.parse(localStorage.rushCareer).damage;
@@ -55876,7 +55876,7 @@ try {
 	newPlayer = !localStorage.rushCareer;
 } catch {}
 if (newPlayer) {
-	wallet.owned.push(giftCar);
+	wallet.owned.push(giftCar, firstCar);
 	queueMicrotask(saveCareer);
 }
 function closeGift() {
@@ -67650,7 +67650,7 @@ window.rush = {
 	}
 };
 movieColours(0);
-if (newPlayer) state$.model = giftCar;
+if (newPlayer) state$.model = firstCar;
 else try {
 	const last = JSON.parse(localStorage.rushCareer).car;
 	if (Number.isInteger(last) && wallet.owned.includes(last) && last < cars.length && !leftOut.has(last)) state$.model = last;
