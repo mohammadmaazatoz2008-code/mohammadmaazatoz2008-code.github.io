@@ -1,4 +1,4 @@
-// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 818ff45d4b024b02
+// Built from the modules in src/ by "npm run build". Do not change this file: change src/ and build again. Check 1423eafab47f55d9
 'use strict';
 window.rushEngineStarted=true;
 async function bootRush(){
@@ -45673,6 +45673,37 @@ const neon36 = (() => {
 	]);
 	return l;
 })();
+const backfire = {
+	list: [],
+	add(loud, big) {
+		if (!(loud > .09)) return;
+		const l = this.list;
+		l.push({
+			at: performance.now(),
+			life: big ? 180 : 90 + 80 * min(1, loud),
+			size: min(1, .35 + .65 * loud) * (big ? 1.15 : 1),
+			seed: rand() * 90
+		});
+		if (l.length > 6) l.shift();
+	},
+	now() {
+		const t = performance.now();
+		let best = null, top = 0;
+		this.list = this.list.filter((b) => t - b.at < b.life);
+		for (const b of this.list) {
+			const u = (t - b.at) / b.life, k = b.size * (1 - u * u);
+			if (k > top) {
+				top = k;
+				best = {
+					k,
+					size: b.size,
+					seed: b.seed
+				};
+			}
+		}
+		return best;
+	}
+};
 const nitroFx = (() => {
 	const P = program(`${sharedAny}
 layout(location=0) in vec3 at;layout(location=1) in vec3 uvk;layout(location=2) in vec4 col;
@@ -45720,7 +45751,7 @@ void main(){
  if(abs(ds)>1e-4){float u=-s0/ds,w=(L-s0)/ds;t0=max(t0,min(u,w));t1=min(t1,max(u,w));}else if(s0<0.||s0>L)discard;
  t0=max(t0,0.);if(t1<=t0)discard;
  float dt=(t1-t0)/float(STEPS),j=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))+T*7.3));vec3 col=vec3(0.);
- vec3 X=normalize(cross(A,vec3(.02,1.,.01))),Y=cross(A,X);
+ vec3 X=normalize(cross(A,vec3(.02,1.,.01))),Y=cross(A,X);float fire=pH.w;
  for(int i=0;i<STEPS;i++){
   vec3 p=ro+rd*(t0+(float(i)+j)*dt);float s=dot(p,A),t=s/L;vec3 q=p-A*s;float rho=length(q)/r;
   vec3 f=vec3(dot(q,X),dot(q,Y),s)/r;
@@ -45729,9 +45760,10 @@ void main(){
   float body=exp(-e*e*2.4)*(1.-smoothstep(.70,1.,t)),core=exp(-e*e*11.)*(1.-smoothstep(.20,.70,t));
   float cell=s/(r*2.7)-.12,k=abs(fract(cell)-.5)*2.,dia=smoothstep(.0,.55,1.-k*.85-rho*1.5)*exp(-t*2.6);
   vec3 hue=mix(vec3(1.25,.10,.78),vec3(.55,.08,1.25),smoothstep(.40,.95,t))*(1.-.45*smoothstep(.35,1.,t));
-  col+=(hue*body*(.50+.7*g)+vec3(1.25,.80,1.15)*core*1.0+vec3(1.1,1.,1.1)*dia*.85)*dt/r;
+  hue=mix(hue,mix(vec3(1.9,.80,.12),vec3(1.45,.16,.01),smoothstep(.05,.65,t)),fire); // a backfire burns orange, not neon
+  col+=(hue*body*(.50+.7*g)+mix(vec3(1.25,.80,1.15),vec3(1.8,1.35,.55),fire)*core+vec3(1.1,1.,1.1)*dia*.85*(1.-fire))*dt/r;
  }
- o=vec4(col*pH.y*pN.y,0.);
+ col*=pH.y*pN.y;o=vec4(col,fire*min(.6,dot(col,vec3(.35)))); // fire also hides a little of what is behind it, to show in daylight
 }`.replaceAll("STEPS", compact ? "9" : "16"), "flame");
 	const vao = gl.createVertexArray(), none = gl.createVertexArray(), buf = gl.createBuffer(), room = 2200 * 6 * 10, A = new Float32Array(room);
 	let n = 0;
@@ -45857,8 +45889,9 @@ void main(){
 			S.ring = 1;
 			S.t = 9;
 			trail.length = 0;
+			backfire.list.length = 0;
 		},
-		draw({ jets, tails, pose, eye, right, up, fwd, home, time, aspect, night, lights = null, arrows = null }) {
+		draw({ jets, tails, pose, eye, right, up, fwd, home, time, aspect, night, pop = null, lights = null, arrows = null }) {
 			const s = S.on, K = S.kick;
 			if (tails && (s > .05 || trail.length)) {
 				const now = time;
@@ -45876,7 +45909,7 @@ void main(){
 				while (trail.length && now - trail[0].t > .5) trail.shift();
 				if (trail.length > 40) trail.shift();
 			}
-			if (!s && S.ring >= 1 && !trail.length && !lights?.length && !arrows?.length) return;
+			if (!s && !pop && S.ring >= 1 && !trail.length && !lights?.length && !arrows?.length) return;
 			n = 0;
 			if (lights) for (const l of lights) l.disc ? quadAt(l.p, mul(l.x, l.r), [
 				0,
@@ -45933,7 +45966,9 @@ void main(){
 						j,
 						L,
 						r,
-						i
+						i * 5.37 + 1.3,
+						min(1, s * 1.3) * (1 + .12 * K),
+						0
 					]);
 					quadAt(add(j.o, mul(j.d, .1)), mul(right, r * 3.6), mul(up, r * 3.6), 1, [
 						1.1,
@@ -46059,6 +46094,40 @@ void main(){
 					], (.5 + .1 * sin(time * 83)) * s * (night ? 1.1 : .6));
 				}
 			}
+			const soft = compact ? 1 : .42, glare = soft * min(1, 2 / (jets.length || 1));
+			if (pop) jets.forEach((j, i) => {
+				const own = h(pop.seed + i * 3), k = pop.k * (.75 + .25 * own), r = j.r * (1.15 + .55 * pop.size), L = (.3 + .8 * pop.size) * (.75 + .5 * own) * (.6 + .4 * k);
+				burn.push([
+					j,
+					L,
+					r,
+					pop.seed + i * 5.37,
+					min(1, .35 + k) * soft,
+					1
+				]);
+				quadAt(add(j.o, mul(j.d, .08)), mul(right, r * 2.6), mul(up, min(r * 2.6, max(.06, j.o[1] - (home.floor || 0) - .03))), 1, [
+					2.2,
+					.85,
+					.14
+				], (night ? .8 : .55) * k * glare);
+				quadAt([
+					j.o[0] + j.d[0] * .5,
+					(home.floor || 0) + .035,
+					j.o[2] + j.d[2] * .5
+				], [
+					.9,
+					0,
+					0
+				], [
+					0,
+					0,
+					.9
+				], 1, [
+					1.6,
+					.5,
+					.06
+				], (night ? .35 : .1) * k * glare);
+			});
 			const speed = clamp(abs(v) / 22);
 			for (let g = 0; g < neon36.length + (tails ? tails.length : 0); g++) {
 				const [, , W, c, force] = neon36[g] || [
@@ -46113,10 +46182,10 @@ void main(){
 			gl.drawArrays(gl.TRIANGLES, 0, n / 10);
 			if (burn.length) {
 				gl.bindVertexArray(none);
-				for (const [j, L, r, i] of burn) {
+				for (const [j, L, r, seed, power, fire] of burn) {
 					uni("pF", ...j.o, r);
 					uni("pG", ...j.d, L);
-					uni("pH", i * 5.37 + 1.3, min(1, s * 1.3) * (1 + .12 * K), K, 0);
+					uni("pH", seed, power, 0, fire);
 					sync(J);
 					gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 				}
@@ -54652,6 +54721,9 @@ async function buildSound() {
 			1
 		]
 	});
+	node.port.onmessage = (e) => {
+		if (e.data.bang) backfire.add(e.data.bang, e.data.big);
+	};
 	s.eq = [
 		filterNode("lowshelf", 115),
 		filterNode("peaking", 220),
@@ -57867,6 +57939,7 @@ function render(time) {
 	}, lampAt36 = (fx, u, h, z) => {
 		if (mode === 1) lamps36.push(spot36(fx, u, h, z));
 	};
+	const pop = split ? null : backfire.now(), fired = !!(nitroFx.S.on || pop);
 	for (let s of F0 || kart ? [] : [-1, 1]) {
 		let Z = model >= 4 ? 2.3 : model == 2 ? 2.309 : model ? 2.3 : 2.43;
 		function fx(fn, u, y, z, size) {
@@ -57897,7 +57970,7 @@ function render(time) {
 			if (mode && tail) for (let j = -1; j <= 0; j++) fx(glow, tail[0] * .97 + j * tail[3] * .28, tail[1], tail[2] + .02, .06 + .09 * lamp36);
 			if (tail) lampAt36(fx, tail[0] * .97, tail[1], tail[2] + .03);
 			else lampAt36(fx, .6, .72, ends[1] - .03);
-			if (nitroFx.S.on) {
+			if (fired) {
 				for (let [u, h, z] of exh) if (s === 1 || u > .001) jetAt36(fx, u, h, z ?? ends[1] - .03, exh.length > 1 ? .085 : .105);
 			}
 			continue;
@@ -57909,20 +57982,20 @@ function render(time) {
 				fx(glow, u, height - .113, tail + .063 - .185 * u * u - .24 * u ** 6, .068 + .086 * lamp36);
 			}
 			lampAt36(fx, .62, height - .113, tail + .063 - .185 * .62 * .62 - .24 * .62 ** 6);
-			if (nitroFx.S.on) for (let u of model === 1 ? [.09] : model === 5 ? [.077, .215] : [.462, .605]) jetAt36(fx, u, .284, tail + .06 - .185 * u * u - .24 * u ** 6, .095);
+			if (fired) for (let u of model === 1 ? [.09] : model === 5 ? [.077, .215] : [.462, .605]) jetAt36(fx, u, .284, tail + .06 - .185 * u * u - .24 * u ** 6, .095);
 			continue;
 		}
 		if (model === 3) {
 			if (mode || lightIndex === 1 || lightIndex === 2 || lightIndex === 4) for (let i of [1, 2]) fx(glow, .324 + .12 * i, .71, 2.165 - .23 * (.324 + .12 * i) ** 4, .109 + lamp36 * .086 + (lightIndex === 1 || lightIndex === 2 || lightIndex === 4 ? .098 : 0));
 			lampAt36(fx, .6, .71, 2.13);
-			if (nitroFx.S.on && s === -1) jetAt36(fx, .661, .197, 2.2, .12);
+			if (fired && s === -1) jetAt36(fx, .661, .197, 2.2, .12);
 			continue;
 		}
 		if (mode) for (let j = 0; j < 4; j++) fx(glow, .5 + j * .103, .732, 2.307 - .137 * (.5 + j * .103) ** 4, .076 + lamp36 * .065);
 		lampAt36(fx, .7, .732, Z - .03);
-		if (nitroFx.S.on) for (let i of model ? [.09] : [.44, .59]) jetAt36(fx, i, .214, Z + .06, .1);
+		if (fired) for (let i of model ? [.09] : [.44, .59]) jetAt36(fx, i, .214, Z + .06, .1);
 	}
-	if (mode === 1 && !shooting && !kart) nitroFx.draw({
+	if ((mode === 1 || !mode && pop) && !shooting && !kart) nitroFx.draw({
 		jets: jets36,
 		tails: lamps36,
 		pose: {
@@ -57950,6 +58023,7 @@ function render(time) {
 		time,
 		aspect,
 		night: night36(),
+		pop,
 		lights: [...crewLights(), ...F0 || drv36 && vehicles[model].f1 !== true ? [] : discGlow(x, a, bank, grade)],
 		arrows: guide36()
 	});

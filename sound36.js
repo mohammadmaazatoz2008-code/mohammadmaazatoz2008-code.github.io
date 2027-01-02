@@ -44,7 +44,7 @@ class StreetEngine extends AudioWorkletProcessor{
   if(c.bov&&this.spool>.3)this.bov={type:c.bov,t:0,k:sat(this.spool)*(c.bovLoud||1)*k,seed:Math.random()}}
  crack(k){const c=this.car;if(!c||!c.crack)return;this.bang((c.crack)*k*(.6+.5*this.rpm/this.red),1);if(Math.random()<.5)this.popNext=this.t+.05,this.popUntil=this.t+.16,this.popRate=c.pops||6,this.popLoud=.5*(c.popLoud||1)}
  limitPop(){const c=this.car;if(c&&c.pops)this.bang(.35*(c.popLoud||1)*(.6+.6*Math.random()),0)}
- bang(a,big){if(this.pops.length>9)this.pops.shift();const r=Math.random;this.pops.push({t:0,a,f:(big?72:88)+r()*60,tb:.02+.02*r()+(big?.018:0),tc:.004+.009*r()+(big?.004:0),tt:.04+.05*r()+(big?.03:0),ph:r()*TAU,c:.55+.6*r(),smp:this.pop&&this.pop.length?this.pop[r()*this.pop.length|0]:null,sp:0,sr:.82+.42*r()})}
+ bang(a,big){this.port.postMessage({bang:a,big});if(this.pops.length>9)this.pops.shift();const r=Math.random;this.pops.push({t:0,a,f:(big?72:88)+r()*60,tb:.02+.02*r()+(big?.018:0),tc:.004+.009*r()+(big?.004:0),tt:.04+.05*r()+(big?.03:0),ph:r()*TAU,c:.55+.6*r(),smp:this.pop&&this.pop.length?this.pop[r()*this.pop.length|0]:null,sp:0,sr:.82+.42*r()})}
  process(_,outs){const E=outs[0][0],P=outs[1]&&outs[1][0],X=outs[2]&&outs[2][0],n=E.length,rate=sampleRate,dt=n/rate,c=this.car;this.t+=dt;if(!c)return true;
   // the revs glide between game updates
   const before=this.rpm,k=1-Math.exp(-dt*(Math.abs(this.goal-this.rpm)>600?34:48));this.rpm+=(this.goal-this.rpm)*k;const tr=Math.log(this.rpm/before)/dt;this.trend+=(tr-this.trend)*(1-Math.exp(-dt*14));this.load+=(this.wantLoad-this.load)*(1-Math.exp(-dt*(this.wantLoad>this.load?38:26)));
